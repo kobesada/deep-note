@@ -2,8 +2,7 @@
 //! Vendored from scope-tui (https://github.com/alemidev/scope-tui, src/display/oscilloscope.rs),
 //! MIT license - see LICENSE-scope-tui in this folder.
 //!
-//! Changes: crossterm key handling (`handle`) replaced by backend-independent methods
-//! so it can be driven from the terminal and from the plugin (egui).
+//! Changes: crossterm key handling (`handle`) removed.
 
 use ratatui::{
     style::Style,
@@ -12,7 +11,7 @@ use ratatui::{
 };
 
 use super::{
-    DataSet, Dimension, DisplayMode, GraphConfig, SampleTape, update_value_f, update_value_i,
+    DataSet, Dimension, DisplayMode, GraphConfig, SampleTape,
 };
 
 pub struct Oscilloscope {
@@ -154,25 +153,6 @@ impl DisplayMode for Oscilloscope {
         }
 
         out
-    }
-}
-
-impl Oscilloscope {
-    // originally keys t / e / p / PageUp / PageDown / = / - in `handle`
-    pub fn toggle_trigger(&mut self) {
-        self.triggering = !self.triggering;
-    }
-    pub fn toggle_edge(&mut self) {
-        self.falling_edge = !self.falling_edge;
-    }
-    pub fn toggle_peaks(&mut self) {
-        self.peaks = !self.peaks;
-    }
-    pub fn change_threshold(&mut self, magnitude: f64) {
-        update_value_f(&mut self.threshold, 0.05, magnitude, 0.0..1.0)
-    }
-    pub fn change_depth(&mut self, inc: bool, base: u32) {
-        update_value_i(&mut self.depth, inc, base, 1.0, 1..65535)
     }
 }
 
