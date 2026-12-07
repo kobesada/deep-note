@@ -13,7 +13,7 @@ MIDI synthesizer in Rust for the SYN course. It runs in the terminal and as a VS
 
 ## Usage
 
-Standalone app (plug in the MIDI keyboard first). `t` toggles the scope trigger and `q` quits.
+Standalone app (plug in the MIDI keyboard first).
 
 ```bash
 cargo run --release
@@ -23,4 +23,10 @@ To build the plugins into `target/bundled/`, run the script below. It needs CMak
 
 ```bash
 ./build.sh
+```
+
+To build only VST3 and CLAP (no CMake needed, works on any OS):
+
+```bash
+cargo xtask bundle synth_plugin --release
 ```
