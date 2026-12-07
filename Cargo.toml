@@ -1,0 +1,19 @@
+# Written by Claude (Anthropic AI assistant, model Claude Opus 5.5).
+[workspace]
+resolver = "3"
+members = ["dsp", "ui", "app", "plugin", "xtask"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+
+[workspace.dependencies]
+dsp = { path = "dsp" }
+ui = { path = "ui" }
+# ratatui 0.30 without a backend (widgets + Frame); each frontend picks its backend
+ratatui = { version = "0.30", default-features = false }
+rtrb = "0.3"
+
+[profile.release]
+lto = "thin"
+strip = "symbols"

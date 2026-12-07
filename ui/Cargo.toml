@@ -1,0 +1,10 @@
+# Written by Claude (Anthropic AI assistant, model Claude Opus 5.5).
+[package]
+name = "ui"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+ratatui = { workspace = true }
+rtrb = { workspace = true }
+dsp = { workspace = true }

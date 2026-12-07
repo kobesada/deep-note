@@ -1,0 +1,19 @@
+# Written by Claude (Anthropic AI assistant, model Claude Opus 5.5).
+[package]
+name = "synth_plugin"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+dsp = { workspace = true }
+ui = { workspace = true }
+ratatui = { workspace = true }
+nice-plug = { version = "0.1.10", features = ["vst3"] }
+# nice-plug-egui 0.1.x = egui 0.34, which egui_ratatui 2.2 requires
+nice-plug-egui = "=0.1.5"
+egui = "0.34"
+egui_ratatui = "=2.2.0"
+soft_ratatui = { version = "0.2", features = ["embedded-graphics"] }
