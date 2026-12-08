@@ -12,6 +12,7 @@ use egui_ratatui::RataguiBackend;
 use nice_plug::prelude::*;
 use nice_plug_egui::{EguiSettings, EguiState, create_egui_editor};
 use ratatui::Terminal;
+use shared::midi::{MidiEvent, MidiMessage};
 use soft_ratatui::embedded_graphics_unicodefonts::{
     mono_8x13_atlas, mono_8x13_bold_atlas, mono_8x13_italic_atlas,
 };
@@ -23,6 +24,8 @@ const WINDOW_SIZE: (u32, u32) = (800, 468);
 pub struct SynthPlugin {
     params: Arc<SynthParams>,
     synth: dsp::Synth,
+    /// Events of the current block, preallocated so `process` never allocates.
+    midi_events: Vec<MidiEvent>,
     sample_rate: u32,
     scope_tx: ui::audio_buffer::Producer,
     /// Moved into `ui` when the editor opens for the first time.
@@ -47,6 +50,7 @@ impl Default for SynthPlugin {
                 editor_state: EguiState::from_size(WINDOW_SIZE.0, WINDOW_SIZE.1),
             }),
             synth: dsp::Synth::new(),
+            midi_events: Vec::with_capacity(1024),
             sample_rate: 48_000,
             scope_tx,
             scope_rx: Some(scope_rx),
@@ -139,36 +143,31 @@ impl Plugin for SynthPlugin {
         _aux: &mut AuxiliaryBuffers,
         context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
-        let len = buffer.samples();
-        let channels = buffer.as_slice();
-        let mut pos = 0;
-        let mut next = context.next_event();
-        loop {
-            // render up to the next MIDI event so notes start sample-accurately
-            let end = next
-                .as_ref()
-                .map_or(len, |e| (e.timing() as usize).min(len));
-            if end > pos {
-                let (first, rest) = channels.split_first_mut().expect("stereo output");
-                let block = &mut first[pos..end];
-                self.synth.process(block);
-                for ch in rest.iter_mut() {
-                    ch[pos..end].copy_from_slice(block);
-                }
-                let right = rest.first().map_or(&*block, |ch| &ch[pos..end]);
-                self.scope_tx.push(block, right);
-                pos = end;
+        let len = buffer.samples() as u32;
+        self.midi_events.clear();
+        while let Some(event) = context.next_event() {
+            let message = match event {
+                NoteEvent::NoteOn { note, velocity, .. } => MidiMessage::NoteOn { note, velocity },
+                NoteEvent::NoteOff { note, .. } => MidiMessage::NoteOff { note },
+                // host gives 0..1, the synth wants -1..1
+                NoteEvent::MidiPitchBend { value, .. } => MidiMessage::PitchBend(value * 2.0 - 1.0),
+                NoteEvent::MidiCC { cc, value, .. } => MidiMessage::ControlChange { cc, value },
+                _ => continue,
+            };
+            // capacity is preallocated; dropping events beats allocating on the audio thread
+            if self.midi_events.len() < self.midi_events.capacity() {
+                self.midi_events.push(MidiEvent {
+                    timing: event.timing().min(len.saturating_sub(1)),
+                    message,
+                });
             }
-            match next {
-                Some(NoteEvent::NoteOn { note, velocity, .. }) => {
-                    self.synth.note_on(note, velocity)
-                }
-                Some(NoteEvent::NoteOff { note, .. }) => self.synth.note_off(note),
-                Some(_) => {}
-                None => break,
-            }
-            next = context.next_event();
         }
+
+        let [left, right] = buffer.as_slice() else {
+            return ProcessStatus::Normal; // only the stereo layout is declared
+        };
+        self.synth.process(&self.midi_events, left, right);
+        self.scope_tx.push(left, right);
         ProcessStatus::Normal
     }
 }
@@ -181,7 +180,7 @@ impl ClapPlugin for SynthPlugin {
     const CLAP_FEATURES: &'static [ClapFeature] = &[
         ClapFeature::Instrument,
         ClapFeature::Synthesizer,
-        ClapFeature::Mono,
+        ClapFeature::Stereo,
     ];
 }
 

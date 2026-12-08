@@ -9,6 +9,7 @@ name = "synth"
 path = "src/main.rs"
 
 [dependencies]
+shared = { workspace = true }
 dsp = { workspace = true }
 ui = { workspace = true }
 ratatui = { version = "0.30", features = ["crossterm"] }

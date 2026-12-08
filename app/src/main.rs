@@ -75,26 +75,40 @@ fn start_audio(
     let mut synth = dsp::Synth::new();
     synth.prepare(sample_rate as f32);
     // allocated once here, never in the callback
-    let mut mono = vec![0.0f32; 4096];
+    let mut left = vec![0.0f32; 4096];
+    let mut right = vec![0.0f32; 4096];
+    let mut events: Vec<shared::midi::MidiEvent> = Vec::with_capacity(midi.capacity());
 
     let stream = device.build_output_stream(
         config,
         move |data: &mut [f32], _: &cpal::OutputCallbackInfo| {
-            while let Some([status, note, velocity]) = midi.pop() {
-                match status & 0xF0 {
-                    0x90 if velocity > 0 => synth.note_on(note, velocity as f32 / 127.0),
-                    0x80 | 0x90 => synth.note_off(note),
-                    _ => {}
+            // live MIDI has no sample position, so everything lands at the block start
+            events.clear();
+            while let Some(bytes) = midi.pop() {
+                if let Some(message) = shared::midi::MidiMessage::from_bytes(bytes) {
+                    events.push(shared::midi::MidiEvent { timing: 0, message });
                 }
             }
-            for frame_chunk in data.chunks_mut(mono.len() * channels) {
-                let block = &mut mono[..frame_chunk.len() / channels];
-                synth.process(block);
-                for (frame, &s) in frame_chunk.chunks_mut(channels).zip(block.iter()) {
-                    frame.fill(s);
+            let mut pending = events.as_slice();
+            for frame_chunk in data.chunks_mut(left.len() * channels) {
+                let frames = frame_chunk.len() / channels;
+                let (l, r) = (&mut left[..frames], &mut right[..frames]);
+                synth.process(pending, l, r);
+                pending = &[]; // events belong to the first chunk only
+                for (frame, (&l, &r)) in
+                    frame_chunk.chunks_mut(channels).zip(l.iter().zip(r.iter()))
+                {
+                    match frame {
+                        [mono] => *mono = 0.5 * (l + r),
+                        [fl, fr, rest @ ..] => {
+                            *fl = l;
+                            *fr = r;
+                            rest.fill(0.0);
+                        }
+                        [] => {}
+                    }
                 }
-                // mono synth: the same signal on both scope channels
-                scope.push(block, block);
+                scope.push(l, r);
             }
         },
         // printing would garble the TUI

@@ -8,6 +8,7 @@ edition.workspace = true
 crate-type = ["cdylib", "lib"]
 
 [dependencies]
+shared = { workspace = true }
 dsp = { workspace = true }
 ui = { workspace = true }
 ratatui = { workspace = true }
