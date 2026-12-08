@@ -3,9 +3,11 @@
 //! MIT license - see LICENSE-scope-tui in this folder.
 //!
 //! Changes: removed the crossterm dependency (`DisplayMode::handle`) and the rest of
-//! scope-tui (`SampleTape` is defined here); spectroscope and vectorscope left out.
+//! scope-tui (`SampleTape` is defined here); vectorscope left out; unused code removed
+//! (`mode_str`, `header`, `GraphConfig::sampling_rate` / `references`).
 
 pub mod oscilloscope;
+pub mod spectroscope;
 
 use ratatui::{
     style::{Color, Style},
@@ -30,11 +32,9 @@ pub struct GraphConfig {
     pub pause: bool,
     pub samples: u32,
     pub initial_samples: u32, // TODO jank fix
-    pub sampling_rate: u32,
     pub scale: f64,
     pub chunks: u32,
     pub scatter: bool,
-    pub references: bool,
     pub show_ui: bool,
     pub marker_type: Marker,
     pub palette: Vec<Color>,
@@ -56,14 +56,10 @@ pub trait DisplayMode {
     // MUST define
     fn axis(&'_ self, cfg: &GraphConfig, dimension: Dimension) -> Axis<'_>; // TODO simplify this
     fn process(&mut self, cfg: &GraphConfig, data: &SampleTape) -> Vec<DataSet>;
-    fn mode_str(&self) -> &'static str;
 
     // SHOULD override
     fn channel_name(&self, index: usize) -> String {
         format!("{}", index)
-    }
-    fn header(&self, _cfg: &GraphConfig) -> String {
-        "".into()
     }
     fn references(&self, _cfg: &GraphConfig) -> Vec<DataSet> {
         vec![]

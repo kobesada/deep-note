@@ -1,16 +1,17 @@
 # Written by Claude (Anthropic AI assistant, model Claude Opus 5.5).
 [workspace]
 resolver = "3"
-members = ["dsp", "ui", "app", "plugin", "xtask"]
+members = ["shared", "dsp", "ui", "app", "plugin", "xtask"]
 # Used by plain `cargo run` / `cargo build` / `cargo test`. `app` is the only binary
 # here, so `cargo run` starts the standalone synth. xtask is left out (use `cargo xtask`).
-default-members = ["dsp", "ui", "app", "plugin"]
+default-members = ["shared", "dsp", "ui", "app", "plugin"]
 
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
 
 [workspace.dependencies]
+shared = { path = "shared" }
 dsp = { path = "dsp" }
 ui = { path = "ui" }
 # ratatui 0.30 without a backend (widgets + Frame); each frontend picks its backend

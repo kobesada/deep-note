@@ -1,68 +1,69 @@
 pub mod audio_buffer;
-#[allow(dead_code)] // vendored from scope-tui, kept close to upstream
-mod scope;
+pub mod oscilloscope_view;
+pub mod spectroscope_view;
+
+mod scope_tui;
 
 use std::collections::VecDeque;
 
 use ratatui::Frame;
-use ratatui::style::{Color, Style};
-use ratatui::symbols::Marker;
-use ratatui::widgets::Chart;
-
-use scope::oscilloscope::Oscilloscope;
-use scope::{Dimension, DisplayMode, GraphConfig, SampleTape};
+use ratatui::layout::{Constraint, Layout};
+use ratatui::widgets::Block;
 use shared::Sample;
 
-/// How many samples the scope shows across its width.
-const WINDOW: usize = 1024;
-const AUDIO_CAPACITY: usize = 2 * WINDOW;
+use crate::spectroscope_view::SpectroscopeView;
+use oscilloscope_view::{OscilloscopeView, WINDOW};
 
 pub struct Ui {
     audio_consumer: audio_buffer::Consumer,
     audio: VecDeque<Sample>,
 
-    oscilloscope: Oscilloscope,
-    graph: GraphConfig,
-    tape: SampleTape,
+    oscilloscope: OscilloscopeView,
+    spectroscope: SpectroscopeView,
 }
 
 impl Ui {
-    pub fn new(audio_consumer: audio_buffer::Consumer) -> Self {
+    pub fn new(audio_consumer: audio_buffer::Consumer, sample_rate: u32) -> Self {
         Self {
             audio_consumer,
-            // trigger on: periodic signals stand still on screen
-            oscilloscope: Oscilloscope {
-                triggering: true,
-                peaks: false,
-                ..Oscilloscope::default()
-            },
-            graph: GraphConfig {
-                samples: WINDOW as u32,
-                scale: 1.0,
-                marker_type: Marker::Braille,
-                palette: vec![Color::Red, Color::Yellow], // left, right
-                labels_color: Color::Cyan,
-                axis_color: Color::DarkGray,
-                ..GraphConfig::default()
-            },
-            audio: VecDeque::from(vec![Sample::default(); AUDIO_CAPACITY]),
-            tape: vec![Vec::with_capacity(AUDIO_CAPACITY); 2], // left, right
+            audio: VecDeque::new(),
+            oscilloscope: OscilloscopeView::new(),
+            spectroscope: SpectroscopeView::new(sample_rate),
         }
     }
 
     pub fn draw(&mut self, frame: &mut Frame) {
         self.pull_data();
-        self.draw_oscilloscope(frame);
-    }
 
-    fn draw_oscilloscope(&mut self, frame: &mut Frame) {
-        let datasets = self.oscilloscope.process(&self.graph, &self.tape);
-        let chart = Chart::new(datasets.iter().map(|x| x.into()).collect())
-            .x_axis(self.oscilloscope.axis(&self.graph, Dimension::X))
-            .y_axis(self.oscilloscope.axis(&self.graph, Dimension::Y))
-            .legend_position(None)
-            .style(Style::default().bg(Color::Black));
-        frame.render_widget(chart, frame.area());
+        let [top, bottom] =
+            Layout::vertical([Constraint::Fill(1), Constraint::Length(15)]).areas(frame.area());
+
+
+        //top
+        let [top_left, top_right] =
+            Layout::horizontal([Constraint::Ratio(2, 3), Constraint::Ratio(1, 3)]).areas(top);
+
+        let [_, _] =
+            Layout::vertical([Constraint::Ratio(2, 3), Constraint::Ratio(1, 3)])
+                .areas(top_right);
+
+
+        //bottom
+        let [oscilloscope_card, spectroscope_card] =
+            Layout::horizontal([Constraint::Ratio(1, 3), Constraint::Ratio(2, 3)]).areas(bottom);
+
+        frame.render_widget(
+            self.oscilloscope
+                .draw(&self.audio)
+                .block(Block::bordered().title(" Oscilloscope ")),
+            oscilloscope_card,
+        );
+        frame.render_widget(
+            self.spectroscope
+                .draw(&self.audio)
+                .block(Block::bordered().title(" Spectrum ")),
+            spectroscope_card,
+        );
     }
 
     fn pull_data(&mut self) {
@@ -73,13 +74,7 @@ impl Ui {
         while let Ok(s) = self.audio_consumer.0.pop() {
             self.audio.push_back(s);
         }
-        let extra = self.audio.len().saturating_sub(AUDIO_CAPACITY);
+        let extra = self.audio.len().saturating_sub(2 * WINDOW);
         self.audio.drain(..extra); // we keep only the latest N samples
-
-        // copy to oscilloscope
-        self.tape[0].clear();
-        self.tape[1].clear();
-        self.tape[0].extend(self.audio.iter().map(|s| s.left as f64));
-        self.tape[1].extend(self.audio.iter().map(|s| s.right as f64));
     }
 }

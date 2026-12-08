@@ -2,7 +2,7 @@
 //! VST3 / CLAP plugin (AU via clap-wrapper, see `au/`).
 //!
 //! Thin shell around the shared crates: audio comes from `dsp::Synth`, the GUI is the
-//! same `ui::draw` the terminal app uses, rendered into the plugin window through
+//! same `ui::Ui` the terminal app uses, rendered into the plugin window through
 //! egui_ratatui (ratatui -> soft_ratatui pixels -> egui texture).
 
 use std::num::NonZeroU32;
@@ -23,9 +23,13 @@ const WINDOW_SIZE: (u32, u32) = (800, 468);
 pub struct SynthPlugin {
     params: Arc<SynthParams>,
     synth: dsp::Synth,
-    scope_tx: ui::tap::ScopeTx,
-    /// Locked only by the GUI thread (the audio thread only touches `scope_tx`).
-    scope_rx: Arc<Mutex<ui::tap::ScopeRx>>,
+    sample_rate: u32,
+    scope_tx: ui::audio_buffer::Producer,
+    /// Moved into `ui` when the editor opens for the first time.
+    scope_rx: Option<ui::audio_buffer::Consumer>,
+    /// Created lazily by `editor` and kept alive when the window closes, so reopening
+    /// the editor reuses it. Locked only by the GUI thread.
+    ui: Arc<Mutex<Option<ui::Ui>>>,
 }
 
 #[derive(Params)]
@@ -37,14 +41,16 @@ pub struct SynthParams {
 
 impl Default for SynthPlugin {
     fn default() -> Self {
-        let (scope_tx, scope_rx) = ui::tap::channel(16_384);
+        let (scope_tx, scope_rx) = ui::audio_buffer::new_buffer(16_384);
         Self {
             params: Arc::new(SynthParams {
                 editor_state: EguiState::from_size(WINDOW_SIZE.0, WINDOW_SIZE.1),
             }),
             synth: dsp::Synth::new(),
+            sample_rate: 48_000,
             scope_tx,
-            scope_rx: Arc::new(Mutex::new(scope_rx)),
+            scope_rx: Some(scope_rx),
+            ui: Arc::new(Mutex::new(None)),
         }
     }
 }
@@ -52,9 +58,7 @@ impl Default for SynthPlugin {
 /// Everything the editor keeps between frames.
 struct EditorState {
     terminal: Terminal<RataguiBackend<EmbeddedGraphics>>,
-    ui: ui::UiState,
-    scope_rx: Arc<Mutex<ui::tap::ScopeRx>>,
-    info: Vec<String>,
+    ui: Arc<Mutex<Option<ui::Ui>>>,
 }
 
 impl Plugin for SynthPlugin {
@@ -85,6 +89,7 @@ impl Plugin for SynthPlugin {
         buffer_config: &BufferConfig,
         _context: &mut impl InitContext<Self>,
     ) -> bool {
+        self.sample_rate = buffer_config.sample_rate as u32;
         self.synth.prepare(buffer_config.sample_rate);
         true
     }
@@ -94,6 +99,11 @@ impl Plugin for SynthPlugin {
     }
 
     fn editor(&mut self, _executor: AsyncExecutor<Self>) -> Option<Box<dyn Editor>> {
+        if let Ok(mut ui) = self.ui.lock()
+            && ui.is_none()
+        {
+            *ui = Some(ui::Ui::new(self.scope_rx.take()?, self.sample_rate));
+        }
         let soft = SoftBackend::<EmbeddedGraphics>::new(
             (WINDOW_SIZE.0 / 8) as u16,
             (WINDOW_SIZE.1 / 13) as u16,
@@ -103,9 +113,7 @@ impl Plugin for SynthPlugin {
         );
         let state = EditorState {
             terminal: Terminal::new(RataguiBackend::new("synth", soft)).ok()?,
-            ui: ui::UiState::new(),
-            scope_rx: self.scope_rx.clone(),
-            info: vec!["MIDI: from host".into()],
+            ui: self.ui.clone(),
         };
         create_egui_editor(
             self.params.editor_state.clone(),
@@ -113,15 +121,11 @@ impl Plugin for SynthPlugin {
             EguiSettings::default(),
             |_ctx, _queue, _state| {},
             |ui, _setter, _queue, state| {
-                if let Ok(mut rx) = state.scope_rx.lock() {
-                    state.ui.pull(&mut rx);
+                if let Ok(mut guard) = state.ui.lock()
+                    && let Some(synth_ui) = guard.as_mut()
+                {
+                    let _ = state.terminal.draw(|f| synth_ui.draw(f));
                 }
-                // same key mapping as the terminal app
-                if ui.input(|i| i.key_pressed(egui::Key::T)) {
-                    state.ui.apply(::ui::Action::ToggleTrigger);
-                }
-                let (ui_state, info) = (&mut state.ui, &state.info);
-                let _ = state.terminal.draw(|f| ::ui::draw(f, ui_state, info));
                 ui.add(state.terminal.backend_mut());
                 // the scope is animated: keep redrawing
                 ui.ctx().request_repaint();
@@ -151,7 +155,8 @@ impl Plugin for SynthPlugin {
                 for ch in rest.iter_mut() {
                     ch[pos..end].copy_from_slice(block);
                 }
-                self.scope_tx.push(block);
+                let right = rest.first().map_or(&*block, |ch| &ch[pos..end]);
+                self.scope_tx.push(block, right);
                 pos = end;
             }
             match next {
@@ -164,7 +169,6 @@ impl Plugin for SynthPlugin {
             }
             next = context.next_event();
         }
-        self.scope_tx.set_note(self.synth.current_note());
         ProcessStatus::Normal
     }
 }

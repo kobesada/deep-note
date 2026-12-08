@@ -4,7 +4,7 @@
 //! Threads:
 //! * cpal audio callback - renders `dsp::Synth`, must never block,
 //! * midir callbacks (one per MIDI port) - push note messages into a lock-free queue,
-//! * main thread - ratatui UI in the terminal (shared `ui::draw`).
+//! * main thread - the shared `ui` in the terminal. `q` / `Esc` quits.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -20,37 +20,25 @@ type MidiQueue = Arc<ArrayQueue<[u8; 3]>>;
 fn main() -> anyhow::Result<()> {
     let midi_queue: MidiQueue = Arc::new(ArrayQueue::new(1024));
     // connections must stay alive for the whole run
-    let (_midi_connections, midi_names) = connect_all_midi_inputs(&midi_queue);
+    let _midi = connect_all_midi_inputs(&midi_queue);
 
-    let (scope_tx, mut scope_rx) = ui::tap::channel(16_384);
-    let (_stream, output_info) = start_audio(midi_queue, scope_tx)?;
+    let (scope_tx, scope_rx) = ui::audio_buffer::new_buffer(16_384);
+    let (_stream, sample_rate) = start_audio(midi_queue, scope_tx)?;
 
-    let mut info = vec![output_info];
-    info.push(if midi_names.is_empty() {
-        "MIDI: no input ports found - connect a keyboard and restart".into()
-    } else {
-        format!("MIDI: {}", midi_names.join(", "))
-    });
-    info.push("[q] quit".into());
-
-    run_ui(&mut scope_rx, &info)
+    run_ui(ui::Ui::new(scope_rx, sample_rate))
 }
 
-/// Connects to every available MIDI input port. Returns the connections and port names.
-fn connect_all_midi_inputs(
-    queue: &MidiQueue,
-) -> (Vec<midir::MidiInputConnection<()>>, Vec<String>) {
+/// Connects to every available MIDI input port.
+fn connect_all_midi_inputs(queue: &MidiQueue) -> Vec<midir::MidiInputConnection<()>> {
     let mut connections = Vec::new();
-    let mut names = Vec::new();
     let Ok(probe) = midir::MidiInput::new("synth") else {
-        return (connections, names);
+        return connections;
     };
     for port in probe.ports() {
         // `connect` consumes the MidiInput, so every port needs its own instance
         let Ok(input) = midir::MidiInput::new("synth") else {
             continue;
         };
-        let name = input.port_name(&port).unwrap_or_else(|_| "?".into());
         let queue = queue.clone();
         let callback = move |_stamp: u64, msg: &[u8], _: &mut ()| {
             if let [status, a, b] = *msg {
@@ -60,19 +48,17 @@ fn connect_all_midi_inputs(
         };
         if let Ok(conn) = input.connect(&port, "synth-in", callback, ()) {
             connections.push(conn);
-            names.push(name);
         }
     }
-    (connections, names)
+    connections
 }
 
-/// Opens the default output device and starts rendering. Returns the stream and a status line.
+/// Opens the default output device and starts rendering. Returns the stream and its sample rate.
 fn start_audio(
     midi: MidiQueue,
-    mut scope: ui::tap::ScopeTx,
-) -> anyhow::Result<(cpal::Stream, String)> {
-    let host = cpal::default_host();
-    let device = host
+    mut scope: ui::audio_buffer::Producer,
+) -> anyhow::Result<(cpal::Stream, u32)> {
+    let device = cpal::default_host()
         .default_output_device()
         .context("no audio output device")?;
     let supported = device.default_output_config()?;
@@ -85,10 +71,6 @@ fn start_audio(
     let config = supported.config();
     let channels = config.channels as usize;
     let sample_rate = config.sample_rate;
-    let name = device
-        .description()
-        .map(|d| d.name().to_string())
-        .unwrap_or_else(|_| "default output".into());
 
     let mut synth = dsp::Synth::new();
     synth.prepare(sample_rate as f32);
@@ -106,44 +88,34 @@ fn start_audio(
                 }
             }
             for frame_chunk in data.chunks_mut(mono.len() * channels) {
-                let frames = frame_chunk.len() / channels;
-                let block = &mut mono[..frames];
+                let block = &mut mono[..frame_chunk.len() / channels];
                 synth.process(block);
                 for (frame, &s) in frame_chunk.chunks_mut(channels).zip(block.iter()) {
                     frame.fill(s);
                 }
-                scope.push(block);
+                // mono synth: the same signal on both scope channels
+                scope.push(block, block);
             }
-            scope.set_note(synth.current_note());
         },
-        // printing would garble the TUI; a real app could surface this in the UI
+        // printing would garble the TUI
         |_err| {},
         None,
     )?;
     stream.play()?;
-    Ok((
-        stream,
-        format!("Output: {name} @ {sample_rate} Hz, {channels} ch"),
-    ))
+    Ok((stream, sample_rate))
 }
 
-fn run_ui(scope_rx: &mut ui::tap::ScopeRx, info: &[String]) -> anyhow::Result<()> {
+fn run_ui(mut ui: ui::Ui) -> anyhow::Result<()> {
     let mut terminal = ratatui::init();
-    let mut state = ui::UiState::new();
     let result = (|| -> anyhow::Result<()> {
         loop {
-            state.pull(scope_rx);
-            terminal.draw(|f| ui::draw(f, &mut state, info))?;
-            // ~60 fps; also the input poll interval
-            if event::poll(Duration::from_millis(16))?
+            terminal.draw(|f| ui.draw(f))?;
+            if event::poll(Duration::from_millis(160))?         // ~60 fps; also the input poll interval
                 && let Event::Key(key) = event::read()?
                 && key.kind == KeyEventKind::Press
+                && matches!(key.code, KeyCode::Char('q') | KeyCode::Esc)
             {
-                match key.code {
-                    KeyCode::Char('q') | KeyCode::Esc => return Ok(()),
-                    KeyCode::Char('t') => state.apply(ui::Action::ToggleTrigger),
-                    _ => {}
-                }
+                return Ok(());
             }
         }
     })();

@@ -7,4 +7,5 @@ edition.workspace = true
 [dependencies]
 ratatui = { workspace = true }
 rtrb = { workspace = true }
+rustfft = "6.4"
 shared = { workspace = true }

@@ -2,7 +2,8 @@
 //! Vendored from scope-tui (https://github.com/alemidev/scope-tui, src/display/oscilloscope.rs),
 //! MIT license - see LICENSE-scope-tui in this folder.
 //!
-//! Changes: crossterm key handling (`handle`) removed.
+//! Changes: crossterm key handling (`handle`) and unused `mode_str` / `header` /
+//! `references` removed; triggering free-runs when no edge is found.
 
 use ratatui::{
     style::Style,
@@ -35,32 +36,11 @@ impl Default for Oscilloscope {
 }
 
 impl DisplayMode for Oscilloscope {
-    fn mode_str(&self) -> &'static str {
-        "oscillo"
-    }
-
     fn channel_name(&self, index: usize) -> String {
         match index {
             0 => "L".into(),
             1 => "R".into(),
             _ => format!("{}", index),
-        }
-    }
-
-    fn header(&self, _: &GraphConfig) -> String {
-        if self.triggering {
-            format!(
-                "{} {:.2}{} trigger",
-                if self.falling_edge { "v" } else { "^" },
-                self.threshold,
-                if self.depth > 1 {
-                    format!("::{}", self.depth)
-                } else {
-                    "".into()
-                },
-            )
-        } else {
-            "live".into()
         }
     }
 
@@ -77,16 +57,6 @@ impl DisplayMode for Oscilloscope {
         a.style(Style::default().fg(cfg.axis_color)).bounds(bounds)
     }
 
-    fn references(&self, cfg: &GraphConfig) -> Vec<DataSet> {
-        vec![DataSet::new(
-            None,
-            vec![(0.0, 0.0), (cfg.samples as f64, 0.0)],
-            cfg.marker_type,
-            GraphType::Line,
-            cfg.axis_color,
-        )]
-    }
-
     fn process(&mut self, cfg: &GraphConfig, data: &SampleTape) -> Vec<DataSet> {
         let mut out = Vec::new();
 
@@ -101,6 +71,10 @@ impl DisplayMode for Oscilloscope {
                     break;
                 }
                 trigger_offset += 1;
+            }
+            // no edge found (e.g. silence): free-run instead of drawing nothing
+            if trigger_offset >= data[0].len() {
+                trigger_offset = 0;
             }
         }
 
