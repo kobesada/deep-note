@@ -99,7 +99,11 @@ impl Envelope {
 
     fn update_steps(&mut self) {
         self.attack_step = step(1.0, self.settings.attack, self.sample_rate);
-        self.decay_step = step(1.0 - self.settings.sustain, self.settings.decay, self.sample_rate);
+        self.decay_step = step(
+            1.0 - self.settings.sustain,
+            self.settings.decay,
+            self.sample_rate,
+        );
         self.release_step = step(self.level, self.settings.release, self.sample_rate);
     }
 }
