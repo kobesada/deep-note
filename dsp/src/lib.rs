@@ -1,37 +1,118 @@
-//! Polyphonic synth engine, shared by the standalone app and the plugin.
+// Templates: everything is unused until `process` is implemented.
+#![allow(dead_code)]
 
-use shared::midi::MidiEvent;
+mod adsr;
+mod lowpass;
+mod oscillator;
+mod reverb;
+mod smooth_wheel;
+mod voice;
+
+use shared::midi::{MidiEvent, MidiMessage};
+
+use adsr::Adsr;
+use lowpass::LowPass;
+use reverb::Reverb;
+use smooth_wheel::SmoothWheel;
+use voice::Voice;
+
+/// Keys that can sound at the same time.
+const VOICES: usize = 5;
 
 pub struct Synth {
     sample_rate: f32,
+    pub voices: [Voice; VOICES],
+    pub wheel: SmoothWheel,
+    pub adsr: Adsr,
+    lowpass_left: LowPass,
+    lowpass_right: LowPass,
+    reverb: Reverb,
+    random: fastrand::Rng,
+    normalization: f32,
+    note_counter: u64,
 }
 
 impl Default for Synth {
     fn default() -> Self {
-        Self::new()
+        let sample_rate = 44_100.0;
+        let adsr = Adsr {
+            attack: 0.01,
+            decay: 0.1,
+            sustain: 0.8,
+            release: 1.0,
+        };
+        Self {
+            sample_rate,
+            voices: [Voice::new(adsr, sample_rate); VOICES],
+            wheel: SmoothWheel::new(sample_rate),
+            adsr,
+            lowpass_left: LowPass::default(),
+            lowpass_right: LowPass::default(),
+            reverb: Reverb::default(),
+            random: fastrand::Rng::with_seed(0x1234_5678),
+            normalization: 1.0 / ((VOICES) as f32).sqrt(),
+            note_counter: 0,
+        }
     }
 }
 
 impl Synth {
-    pub fn new() -> Self {
-        Self {
-            sample_rate: 44_100.0,
-        }
-    }
-
     /// Called before playback starts and whenever the sample rate changes.
     pub fn prepare(&mut self, sample_rate: f32) {
         self.sample_rate = sample_rate;
+        for voice in &mut self.voices {
+            voice.set_sample_rate(sample_rate);
+        }
+        self.wheel.set_sample_rate(sample_rate);
+        self.reverb.prepare(sample_rate);
     }
 
     /// Silences all voices (transport stop, plugin reset).
-    pub fn reset(&mut self) {}
+    pub fn reset(&mut self) {
+        for voice in &mut self.voices {
+            voice.note_off();
+        }
+    }
 
-    /// Renders one block. `left` and `right` have the same length; `midi` is sorted by
+    /// Renders one block. `left` and `right` have the same length; `midi` holds new events and is sorted by
     /// `timing` and every `timing` is less than that length.
     ///
     /// Runs on the audio thread: no allocations, locks or I/O.
     pub fn process(&mut self, midi: &[MidiEvent], left: &mut [f32], right: &mut [f32]) {
-        let _ = (midi, left, right, self.sample_rate);
+        for signal in midi {
+            self.handle_midi(signal.message);
+        }
+
+        for i in 0..left.len() {
+            let wheel = self.wheel.next_value();
+            let (left_sample, right_sample) = self
+                .voices
+                .iter_mut()
+                .map(|voice| voice.next_sample(wheel, self.sample_rate))
+                .fold((0.0, 0.0), |(left, right), (l, r)| (left + l, right + r));
+            left[i] = left_sample * self.normalization;
+            right[i] = right_sample * self.normalization;
+        }
+    }
+
+    fn handle_midi(&mut self, message: MidiMessage) {
+        match message {
+            MidiMessage::NoteOn { note, .. } => {
+                self.note_counter += 1;
+                if let Some(voice) = self.voices.iter_mut().find(|voice| !voice.is_active()) {
+                    voice.note_on(note, self.note_counter, &mut self.random);
+                } else if let Some(voice) = self.voices.iter_mut().min_by_key(|voice| voice.age) {
+                    voice.note_on(note, self.note_counter, &mut self.random);
+                }
+            }
+            MidiMessage::NoteOff { note } => self
+                .voices
+                .iter_mut()
+                .filter(|voice| voice.note == note && voice.is_active())
+                .for_each(|voice| voice.note_off()),
+            MidiMessage::ControlChange { cc: 1, value } => self.wheel.set(value),
+            MidiMessage::ControlChange { .. } => {}
+            MidiMessage::PitchBend(bend) => {}
+        }
     }
 }
