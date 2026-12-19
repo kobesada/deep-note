@@ -21,7 +21,7 @@ impl Voice {
             note: 0,
             age: 0,
             envelope: Envelope::new(adsr, sample_rate),
-            normalization: 1.0 / ((OCTAVES + SUB_OSCILLATORS) as f32).sqrt(),
+            normalization: 1.0 / ((OCTAVES * SUB_OSCILLATORS) as f32).sqrt(),
             oscillators: Default::default(),
         }
     }
@@ -31,14 +31,17 @@ impl Voice {
     }
 
     /// Starts the voice for `note`: sets up all oscillators and the envelope.
-    pub fn note_on(&mut self, pitch: f32, age: u64, random: &mut fastrand::Rng) {
+    pub fn note_on(&mut self, note: u8, age: u64, random: &mut fastrand::Rng) {
         self.envelope.note_on();
         self.age = age;
+        self.note = note;
 
         for octave in 0..OCTAVES {
             for sub_oscillator in 0..SUB_OSCILLATORS {
-                self.oscillators[octave * sub_oscillator].start(
-                    pitch + 12.0 * (octave as f32 - 2.0) + 0.05 * (sub_oscillator as f32 - 1.0),
+                self.oscillators[octave * SUB_OSCILLATORS + sub_oscillator].start(
+                    (note as f32)
+                        + 12.0 * (octave as f32 - 2.0)
+                        + 0.05 * (sub_oscillator as f32 - 1.0),
                     random,
                 )
             }
