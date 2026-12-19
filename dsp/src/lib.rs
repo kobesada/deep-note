@@ -85,13 +85,19 @@ impl Synth {
 
         for i in 0..left.len() {
             let wheel = self.wheel.next_value();
+
             let (left_sample, right_sample) = self
                 .voices
                 .iter_mut()
                 .map(|voice| voice.next_sample(wheel, self.sample_rate))
                 .fold((0.0, 0.0), |(left, right), (l, r)| (left + l, right + r));
+
             left[i] = left_sample * self.normalization;
             right[i] = right_sample * self.normalization;
+
+            let cutoff = wheel * (20_000.0 - 400.0) + 400.0;
+            left[i] = self.lowpass_left.process(left[i], cutoff, self.sample_rate);
+            right[i] = self.lowpass_right.process(right[i], cutoff, self.sample_rate);
         }
     }
 
@@ -112,7 +118,7 @@ impl Synth {
                 .for_each(|voice| voice.note_off()),
             MidiMessage::ControlChange { cc: 1, value } => self.wheel.set(value),
             MidiMessage::ControlChange { .. } => {}
-            MidiMessage::PitchBend(bend) => {}
+            MidiMessage::PitchBend(_) => {}
         }
     }
 }

@@ -4,7 +4,7 @@ use std::f32::consts::TAU;
 
 #[derive(Default)]
 pub struct LowPass {
-    pub state: f32,
+    state: f32,
 }
 
 impl LowPass {
