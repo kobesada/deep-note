@@ -51,3 +51,11 @@ impl MidiMessage {
         }
     }
 }
+
+pub fn pitch_to_hz(pitch: f32) -> f32 {
+    440.0 * ((pitch - 69.0) / 12.0).exp2()
+}
+
+pub fn hz_to_pitch(hz: f32) -> f32 {
+    69.0 + 12.0 * (hz / 440.0).log2()
+}
