@@ -11,8 +11,8 @@ pub struct Voice {
     pub note: u8,
     pub age: u64,
     pub envelope: Envelope,
+    pub oscillators: [Oscillator; SUB_OSCILLATORS * OCTAVES],
     normalization: f32,
-    oscillators: [Oscillator; SUB_OSCILLATORS * OCTAVES],
 }
 
 impl Voice {
@@ -31,13 +31,14 @@ impl Voice {
     }
 
     /// Starts the voice for `note`: sets up all oscillators and the envelope.
-    pub fn note_on(&mut self, pitch: f32, velocity: f32, age: u64, random: &mut fastrand::Rng) {
+    pub fn note_on(&mut self, pitch: f32, age: u64, random: &mut fastrand::Rng) {
         self.envelope.note_on();
+        self.age = age;
 
-        for OCTAVE in 0..OCTAVES {
-            for SUB_OSCILLATOR in 0..SUB_OSCILLATORS {
-                self.oscillators[OCTAVE * SUB_OSCILLATOR].start(
-                    pitch + 12.0 * (OCTAVE as f32 - 2.0) + 0.05 * (SUB_OSCILLATOR as f32 - 1.0),
+        for octave in 0..OCTAVES {
+            for sub_oscillator in 0..SUB_OSCILLATORS {
+                self.oscillators[octave * sub_oscillator].start(
+                    pitch + 12.0 * (octave as f32 - 2.0) + 0.05 * (sub_oscillator as f32 - 1.0),
                     random,
                 )
             }
@@ -55,15 +56,11 @@ impl Voice {
 
     /// Renders one stereo sample for the wheel position `t`.
     pub fn next_sample(&mut self, wheel: f32, sample_rate: f32) -> (f32, f32) {
-        let mut left = 0.0;
-        let mut right = 0.0;
-
-        for mut oscillator in self.oscillators {
-            let sample = oscillator.next_sample(wheel, sample_rate);
-            let (left_gain, right_gain) = oscillator.pan_gains();
-            left += left_gain * sample;
-            right += right_gain * sample;
-        }
+        let (left, right) = self
+            .oscillators
+            .iter_mut()
+            .map(|oscillator| oscillator.next_sample_stereo(wheel, sample_rate))
+            .fold((0.0, 0.0), |(left, right), (l, r)| (left + l, right + r));
 
         let gain = self.envelope.next_level() * self.normalization;
 
