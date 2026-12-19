@@ -72,7 +72,7 @@ fn start_audio(
     let channels = config.channels as usize;
     let sample_rate = config.sample_rate;
 
-    let mut synth = dsp::Synth::new();
+    let mut synth = dsp::Synth::default();
     synth.prepare(sample_rate as f32);
     // allocated once here, never in the callback
     let mut left = vec![0.0f32; 4096];

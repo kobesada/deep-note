@@ -5,4 +5,5 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+fastrand = { version = "2.5", default-features = false }
 shared = { workspace = true }

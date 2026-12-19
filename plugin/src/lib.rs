@@ -49,7 +49,7 @@ impl Default for SynthPlugin {
             params: Arc::new(SynthParams {
                 editor_state: EguiState::from_size(WINDOW_SIZE.0, WINDOW_SIZE.1),
             }),
-            synth: dsp::Synth::new(),
+            synth: dsp::Synth::default(),
             midi_events: Vec::with_capacity(1024),
             sample_rate: 48_000,
             scope_tx,
