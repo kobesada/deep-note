@@ -27,17 +27,15 @@ flowchart TB
 
     subgraph FX["✨ Master chain"]
         direction TB
-        GAIN["Level · louder as t grows"]
-        LPF["Lowpass filter · opens as t grows"]
-        REVERB["Reverb · tail after key release"]
-        GAIN --> LPF --> REVERB
+        LPF["Lowpass filter · one-pole per channel<br/>opens 300 Hz → 18 kHz as t grows"]
+        CLIP["Output gain + tanh soft clip<br/>keeps peaks below ±1"]
+        LPF --> CLIP
     end
 
-    MIX --> GAIN
-    REVERB --> OUT[\"🔈 Stereo out · left / right"\]
+    MIX --> LPF
+    CLIP --> OUT[\"🔈 Stereo out · left / right"\]
 
     T -. pitch .-> PITCH
-    T -. level .-> GAIN
     T -. cutoff .-> LPF
 
     classDef input fill:#1e3a5f,stroke:#4ea1ff,color:#e6f1ff,stroke-width:2px
@@ -49,12 +47,12 @@ flowchart TB
     class KEYS,WHEEL input
     class SMOOTH,T control
     class ALLOC,OCT,SUB,PITCH,PAN,ADSR,MIX voice
-    class GAIN,LPF,REVERB fx
+    class LPF,CLIP fx
     class OUT output
 
     style VOICE fill:#0b241b,stroke:#3ddc97,color:#3ddc97
     style FX fill:#22112b,stroke:#c77dff,color:#c77dff
-    linkStyle 13,14,15 stroke:#ffb347,stroke-width:2px
+    linkStyle 12,13 stroke:#ffb347,stroke-width:2px
 ```
 
 ## Usage
@@ -79,11 +77,12 @@ cargo xtask bundle synth_plugin --release
 
 ## Crates
 
-| crate    | what it is                                                     | author    |
-|----------|----------------------------------------------------------------|-----------|
-| `dsp`    | sound generation (no I/O, no UI)                               | Adam Kobes |
-| `ui`     | shared UI + oscilloscope and spectroscope (vendored from [scope-tui](https://github.com/alemidev/scope-tui), MIT) | Adam Kobes + Claude |
-| `app`    | standalone terminal app (cpal + midir)                         | Claude    |
-| `plugin` | VST3 / CLAP plugin (nice-plug + egui_ratatui)                  | Claude    |
-| `xtask`  | plugin bundling (`cargo xtask bundle`)                         | Claude    |
-| `au/`    | AU wrapper (clap-wrapper)                                      | Claude    |
+| crate    | what it is | author |
+|----------|------------|--------|
+| `shared` | types used by more crates: stereo `Sample`, MIDI decoding (`MidiMessage`, `pitch_to_hz`), ADSR settings, `Telemetry` snapshot for the UI, voice / oscillator counts | Adam Kobes + Claude |
+| `dsp`    | sound generation, no I/O and no UI: `Synth` with voice allocation, saw oscillators gliding between cluster and chord, ADSR envelope, smoothed mod wheel, lowpass, output soft clip | Adam Kobes |
+| `ui`     | ratatui UI shared by the app and the plugin: oscillator pitch over time, ADSR envelope, oscilloscope, spectrum with the lowpass curve; lock-free audio and telemetry queues from the audio thread (scope views vendored from [scope-tui](https://github.com/alemidev/scope-tui), MIT) | Claude + Adam Kobes |
+| `app`    | standalone terminal app: audio out via cpal, MIDI in from every port via midir; `examples/midi_test.rs` plays the Deep Note gesture over a virtual MIDI port | Claude |
+| `plugin` | VST3 / CLAP plugin (nice-plug), draws the same ui in the plugin window via egui_ratatui | Claude |
+| `xtask`  | plugin bundling (`cargo xtask bundle`) | Claude |
+| `au/`    | AU wrapper around the CLAP build (clap-wrapper, CMake), built by `build.sh` | Claude |

@@ -4,7 +4,6 @@
 mod adsr;
 mod lowpass;
 mod oscillator;
-mod reverb;
 mod smooth_wheel;
 mod voice;
 
@@ -14,7 +13,6 @@ use shared::midi::{MidiEvent, MidiMessage};
 use shared::telemetry::Telemetry;
 
 use lowpass::LowPass;
-use reverb::Reverb;
 use smooth_wheel::SmoothWheel;
 use voice::Voice;
 
@@ -30,7 +28,6 @@ pub struct Synth {
 
     lowpass_left: LowPass,
     lowpass_right: LowPass,
-    reverb: Reverb,
 
     wheel: SmoothWheel,
     random: fastrand::Rng,
@@ -56,7 +53,6 @@ impl Default for Synth {
             adsr,
             lowpass_left: LowPass::default(),
             lowpass_right: LowPass::default(),
-            reverb: Reverb::default(),
             random: fastrand::Rng::with_seed(0x1234_5678),
             normalization: 1.0 / (VOICES as f32).sqrt(),
             note_counter: 0,
@@ -72,7 +68,6 @@ impl Synth {
             voice.set_sample_rate(sample_rate);
         }
         self.wheel.set_sample_rate(sample_rate);
-        self.reverb.prepare(sample_rate);
     }
 
     /// Silences all voices (transport stop, plugin reset).
