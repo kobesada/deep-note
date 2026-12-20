@@ -7,7 +7,7 @@
 
 use ratatui::style::{Color, Style};
 use ratatui::symbols::Marker;
-use ratatui::text::Line;
+use ratatui::text::{Line, Span};
 use ratatui::widgets::{Axis, Chart, Dataset, GraphType};
 use shared::VOICES;
 use shared::adsr::{Adsr, Stage};
@@ -21,6 +21,15 @@ const DECAY: f64 = 1.0;
 const SUSTAIN: f64 = 2.0;
 const RELEASE: f64 = 3.0;
 const END: f64 = 4.0;
+
+/// Title colors of the attack, decay, sustain and release values: soft frost and aurora
+/// tones (Nord palette) - cyan, blue, green, purple - calm next to the plots.
+const STAGE_COLORS: [Color; 4] = [
+    Color::Rgb(136, 192, 208),
+    Color::Rgb(129, 161, 193),
+    Color::Rgb(163, 190, 140),
+    Color::Rgb(180, 142, 173),
+];
 
 #[derive(Default)]
 pub struct EnvelopeView {
@@ -37,18 +46,24 @@ impl EnvelopeView {
         Self::default()
     }
 
-    /// Block title with the envelope settings, e.g. " ADSR A 10ms D 100ms S 80% R 1.0s "; short to fit a narrow panel.
-    pub fn title(telemetry: Option<&Telemetry>) -> String {
-        match telemetry {
-            Some(t) => format!(
-                " ADSR A {} D {} S {:.0}% R {} ",
-                format_time(t.adsr.attack),
-                format_time(t.adsr.decay),
-                t.adsr.sustain * 100.0,
-                format_time(t.adsr.release),
-            ),
-            None => " ADSR ".into(),
+    /// Block title with the envelope settings, e.g. " ADSR A 10ms D 100ms S 80% R 1.0s ",
+    /// each stage in its own color; short to fit a narrow panel.
+    pub fn title(telemetry: Option<&Telemetry>) -> Line<'static> {
+        let mut title = Line::from(" ADSR ");
+        let Some(t) = telemetry else {
+            return title;
+        };
+        let stages = [
+            format!("A {}", format_time(t.adsr.attack)),
+            format!("D {}", format_time(t.adsr.decay)),
+            format!("S {:.0}%", t.adsr.sustain * 100.0),
+            format!("R {}", format_time(t.adsr.release)),
+        ];
+        for (text, color) in stages.into_iter().zip(STAGE_COLORS) {
+            title.push_span(Span::styled(text, Style::default().fg(color)));
+            title.push_span(" ");
         }
+        title
     }
 
     /// `telemetry` = the latest snapshot, `None` before the first one arrives.
@@ -82,19 +97,10 @@ impl EnvelopeView {
                 .style(Style::default().fg(color))
         }));
 
-        let label_style = Style::default().fg(Color::Cyan);
+        // no labels: the shape speaks for itself, and without labels ratatui draws no axis lines
         Chart::new(datasets)
-            .x_axis(
-                Axis::default()
-                    .style(Style::default().fg(Color::DarkGray))
-                    .bounds([ATTACK, END]),
-            )
-            .y_axis(
-                Axis::default()
-                    .style(Style::default().fg(Color::DarkGray))
-                    .bounds([0.0, 1.0])
-                    .labels(["0", "1"].map(|l| Line::styled(l, label_style))),
-            )
+            .x_axis(Axis::default().bounds([ATTACK, END]))
+            .y_axis(Axis::default().bounds([0.0, 1.0]))
             .legend_position(None)
     }
 

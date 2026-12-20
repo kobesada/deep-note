@@ -4,10 +4,11 @@
 
 use std::collections::VecDeque;
 
+use ratatui::buffer::Buffer;
+use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Style};
 use ratatui::symbols::Marker;
-use ratatui::text::Line;
-use ratatui::widgets::{Axis, Chart, Dataset, GraphType};
+use ratatui::widgets::{Axis, Block, Chart, Dataset, GraphType, Widget};
 use shared::midi::pitch_to_hz;
 use shared::telemetry::Telemetry;
 use shared::{OSCILLATORS, VOICES};
@@ -30,6 +31,7 @@ const ZOOM_MIN_SPAN: f64 = 0.301;
 const ZOOM_SPEED: f64 = 0.1;
 /// Number of frequency labels on the y axis.
 const LABELS: usize = 5;
+const LABEL_STYLE: Style = Style::new().fg(Color::DarkGray);
 
 /// One color per voice, so each played key's octaves stand out together.
 pub(crate) const VOICE_COLORS: [Color; VOICES] = [
@@ -69,7 +71,7 @@ impl PitchView {
     }
 
     /// `history` = evenly spaced snapshots, oldest first; `seconds` = width of the time axis.
-    pub fn draw(&mut self, history: &VecDeque<Telemetry>, seconds: f64) -> Chart<'_> {
+    pub fn draw(&mut self, history: &VecDeque<Telemetry>, seconds: f64) -> PitchChart<'_> {
         self.update(history);
         self.zoom();
 
@@ -85,25 +87,22 @@ impl PitchView {
             })
             .collect();
 
-        let label_style = Style::default().fg(Color::Cyan);
-        Chart::new(datasets)
-            .x_axis(
-                Axis::default()
-                    .style(Style::default().fg(Color::DarkGray))
-                    .bounds([-seconds, 0.0])
-                    .labels([
-                        Line::styled(format!("-{seconds:.0} s"), label_style),
-                        Line::styled(format!("-{:.0} s", seconds / 2.0), label_style),
-                        Line::styled("now", label_style),
-                    ]),
-            )
-            .y_axis(
-                Axis::default()
-                    .style(Style::default().fg(Color::DarkGray))
-                    .bounds(self.bounds)
-                    .labels(self.labels().map(|l| Line::styled(l, label_style))),
-            )
-            .legend_position(None)
+        // no axis labels on the chart itself: ratatui would draw axis lines next to them, and
+        // the card border already frames the plot; `PitchChart` draws the labels instead
+        let chart = Chart::new(datasets)
+            .x_axis(Axis::default().bounds([-seconds, 0.0]))
+            .y_axis(Axis::default().bounds(self.bounds))
+            .legend_position(None);
+        PitchChart {
+            chart,
+            block: None,
+            y_labels: self.labels(),
+            x_labels: [
+                format!("-{seconds:.0} s"),
+                format!("-{:.0} s", seconds / 2.0),
+                "now".into(),
+            ],
+        }
     }
 
     /// Rebuilds the line segments from the history.
@@ -184,5 +183,63 @@ impl PitchView {
             color: VOICE_COLORS[voice],
             points,
         });
+    }
+}
+
+/// The pitch chart with its labels in a margin on the left (frequency) and bottom (time).
+pub struct PitchChart<'a> {
+    chart: Chart<'a>,
+    block: Option<Block<'a>>,
+    /// Bottom to top.
+    y_labels: [String; LABELS],
+    /// Left, center, right.
+    x_labels: [String; 3],
+}
+
+impl<'a> PitchChart<'a> {
+    pub fn block(mut self, block: Block<'a>) -> Self {
+        self.block = Some(block);
+        self
+    }
+}
+
+impl Widget for PitchChart<'_> {
+    fn render(self, area: Rect, buf: &mut Buffer) {
+        let inner = match self.block {
+            Some(block) => {
+                let inner = block.inner(area);
+                block.render(area, buf);
+                inner
+            }
+            None => area,
+        };
+
+        let label_width = self.y_labels.iter().map(String::len).max().unwrap_or(0) as u16;
+        let [y_labels, plot_column] =
+            Layout::horizontal([Constraint::Length(label_width + 1), Constraint::Fill(1)])
+                .areas(inner);
+        let [plot, x_labels] =
+            Layout::vertical([Constraint::Fill(1), Constraint::Length(1)]).areas(plot_column);
+        self.chart.render(plot, buf);
+        if plot.height == 0 || plot.width == 0 {
+            return;
+        }
+
+        // y labels evenly spaced from the bottom row to the top row of the plot
+        let rows = plot.height - 1;
+        for (i, label) in self.y_labels.iter().enumerate() {
+            let y = plot.bottom() - 1 - i as u16 * rows / (LABELS as u16 - 1);
+            buf.set_string(y_labels.x, y, label, LABEL_STYLE);
+        }
+
+        let [left, center, right] = &self.x_labels;
+        let width = x_labels.width;
+        let row = x_labels.y;
+        buf.set_string(x_labels.x, row, left, LABEL_STYLE);
+        let center_x = x_labels.x + width.saturating_sub(center.len() as u16) / 2;
+        buf.set_string(center_x, row, center, LABEL_STYLE);
+        // one cell away from the border
+        let right_x = x_labels.x + width.saturating_sub(right.len() as u16 + 1);
+        buf.set_string(right_x, row, right, LABEL_STYLE);
     }
 }

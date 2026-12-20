@@ -61,8 +61,12 @@ impl Ui {
         let [top, spectroscope_card] =
             Layout::vertical([Constraint::Fill(1), Constraint::Length(20)]).areas(frame.area());
 
+        // one empty column between side by side cards: a cell is about half as wide as it is
+        // high, so this matches the gap between stacked cards
         let [pitch_card, right] =
-            Layout::horizontal([Constraint::Ratio(2, 3), Constraint::Ratio(1, 3)]).areas(top);
+            Layout::horizontal([Constraint::Ratio(2, 3), Constraint::Ratio(1, 3)])
+                .spacing(1)
+                .areas(top);
 
         let [oscilloscope_card, envelope_card] =
             Layout::vertical([Constraint::Fill(1), Constraint::Length(15)]).areas(right);
