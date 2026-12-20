@@ -19,17 +19,23 @@ use voice::Voice;
 /// Keys that can sound at the same time.
 const VOICES: usize = 5;
 
+const CUTOFF_MIN: f32 = 300.0;
+const CUTOFF_MAX: f32 = 18_000.0;
+
 pub struct Synth {
-    sample_rate: f32,
     pub voices: [Voice; VOICES],
-    pub wheel: SmoothWheel,
     pub adsr: Adsr,
+
     lowpass_left: LowPass,
     lowpass_right: LowPass,
     reverb: Reverb,
+
+    pub wheel: SmoothWheel,
     random: fastrand::Rng,
+
     normalization: f32,
     note_counter: u64,
+    sample_rate: f32,
 }
 
 impl Default for Synth {
@@ -50,7 +56,7 @@ impl Default for Synth {
             lowpass_right: LowPass::default(),
             reverb: Reverb::default(),
             random: fastrand::Rng::with_seed(0x1234_5678),
-            normalization: 1.0 / ((VOICES) as f32).sqrt(),
+            normalization: 1.0 / (VOICES as f32).sqrt(),
             note_counter: 0,
         }
     }
@@ -95,7 +101,7 @@ impl Synth {
             left[i] = left_sample * self.normalization;
             right[i] = right_sample * self.normalization;
 
-            let cutoff = wheel * (20_000.0 - 400.0) + 400.0;
+            let cutoff = CUTOFF_MIN * (CUTOFF_MAX / CUTOFF_MIN).powf(wheel);
             left[i] = self.lowpass_left.process(left[i], cutoff, self.sample_rate);
             right[i] = self.lowpass_right.process(right[i], cutoff, self.sample_rate);
         }

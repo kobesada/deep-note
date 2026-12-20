@@ -40,7 +40,7 @@ impl Ui {
 
 
         //top
-        let [top_left, top_right] =
+        let [_top_left, top_right] =
             Layout::horizontal([Constraint::Ratio(2, 3), Constraint::Ratio(1, 3)]).areas(top);
 
         let [_, _] =

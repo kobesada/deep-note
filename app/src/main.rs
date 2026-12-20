@@ -124,7 +124,7 @@ fn run_ui(mut ui: ui::Ui) -> anyhow::Result<()> {
     let result = (|| -> anyhow::Result<()> {
         loop {
             terminal.draw(|f| ui.draw(f))?;
-            if event::poll(Duration::from_millis(160))?         // ~60 fps; also the input poll interval
+            if event::poll(Duration::from_millis(60))?         // ~60 fps; also the input poll interval
                 && let Event::Key(key) = event::read()?
                 && key.kind == KeyEventKind::Press
                 && matches!(key.code, KeyCode::Char('q') | KeyCode::Esc)
