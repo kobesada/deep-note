@@ -3,7 +3,7 @@
 # using clap-wrapper. Run via ./build.sh rather than directly.
 cmake_minimum_required(VERSION 3.21)
 set(CMAKE_OSX_DEPLOYMENT_TARGET 11.0 CACHE STRING "")
-project(synth_au VERSION 0.1.0 LANGUAGES C CXX OBJC OBJCXX)
+project(synth_au VERSION 0.2.0 LANGUAGES C CXX OBJC OBJCXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
