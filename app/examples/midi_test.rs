@@ -1,5 +1,9 @@
 // Written by Claude (Anthropic AI assistant, model Claude Opus 5.5).
-//! MIDI test sender: plays middle C (C4, MIDI note 60) once per second.
+//! MIDI test sender: plays the Deep Note-like gesture in a loop.
+//!
+//! 1. Mod wheel to 0, then holds D3 + A3 (the random cluster).
+//! 2. Slowly turns the mod wheel (CC1) from 0 to 127 (the cluster converges to the chord).
+//! 3. Holds the chord, releases the notes and waits for the release tail.
 //!
 //! Creates a virtual MIDI output port called "Synth test" (CoreMIDI on macOS, ALSA on
 //! Linux; not supported on Windows). Start this first, then the app - the app connects
@@ -12,10 +16,23 @@ use std::time::Duration;
 
 use midir::os::unix::VirtualOutput;
 
-const NOTE: u8 = 60; // C4
+/// D3 and A3; every voice adds two octaves below and above.
+const NOTES: [u8; 2] = [50, 57];
 const VELOCITY: u8 = 100;
+
 const NOTE_ON: u8 = 0x90; // channel 1
 const NOTE_OFF: u8 = 0x80;
+const CONTROL_CHANGE: u8 = 0xB0;
+const MOD_WHEEL: u8 = 1;
+
+/// How long the cluster sounds before the wheel starts moving.
+const CLUSTER_TIME: Duration = Duration::from_secs(3);
+/// How long the wheel takes from 0 to 127.
+const SWEEP_TIME: Duration = Duration::from_secs(10);
+/// How long the final chord is held.
+const CHORD_TIME: Duration = Duration::from_secs(5);
+/// Silence after note off, so the release tail can fade out.
+const TAIL_TIME: Duration = Duration::from_secs(3);
 
 fn main() -> anyhow::Result<()> {
     let output = midir::MidiOutput::new("synth-test")?;
@@ -25,10 +42,27 @@ fn main() -> anyhow::Result<()> {
     println!("Virtual MIDI port \"Synth test\" is up. Now start the app. Ctrl+C to stop.");
 
     loop {
-        port.send(&[NOTE_ON, NOTE, VELOCITY])?;
-        println!("C4 on");
-        sleep(Duration::from_millis(500));
-        port.send(&[NOTE_OFF, NOTE, 0])?;
-        sleep(Duration::from_millis(500));
+        port.send(&[CONTROL_CHANGE, MOD_WHEEL, 0])?;
+        for note in NOTES {
+            port.send(&[NOTE_ON, note, VELOCITY])?;
+        }
+        println!("cluster");
+        sleep(CLUSTER_TIME);
+
+        println!("sweep");
+        let step = SWEEP_TIME / 127;
+        for value in 1..=127 {
+            port.send(&[CONTROL_CHANGE, MOD_WHEEL, value])?;
+            sleep(step);
+        }
+
+        println!("chord");
+        sleep(CHORD_TIME);
+
+        for note in NOTES {
+            port.send(&[NOTE_OFF, note, 0])?;
+        }
+        println!("release");
+        sleep(TAIL_TIME);
     }
 }
