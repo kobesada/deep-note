@@ -7,12 +7,16 @@ use ratatui::widgets::Chart;
 use shared::Sample;
 use std::collections::VecDeque;
 
+use crate::cutoff_overlay::cutoff_overlay;
 use crate::scope_tui::spectroscope::Spectroscope;
 use crate::scope_tui::{DataSet, Dimension, DisplayMode, GraphConfig, SampleTape};
 
 /// FFT length in samples. Frequency resolution = sample rate / FFT_SIZE
 /// (about 23 Hz at 48 kHz). The audio buffer in `Ui` must hold at least this many samples.
 pub const FFT_SIZE: usize = 2048;
+
+/// y of the lowpass pass band in the spectroscope's units (the chart is 0..7.5 high).
+const CUTOFF_TOP: f64 = 6.5;
 
 pub struct SpectroscopeView {
     spectroscope: Spectroscope,
@@ -54,13 +58,19 @@ impl SpectroscopeView {
         }
     }
 
-    pub fn draw(&mut self, audio: &VecDeque<Sample>) -> Chart<'_> {
+    /// `cutoff` = lowpass cutoff in Hz to draw over the spectrum, `None` to hide it.
+    pub fn draw(&mut self, audio: &VecDeque<Sample>, cutoff: Option<f32>) -> Chart<'_> {
         self.update(audio);
 
         // frequency grid lines (20 Hz, 30 Hz, ... 20 kHz) under the spectrum
         self.datasets = self.spectroscope.references(&self.graph);
         let mut spectrum = self.spectroscope.process(&self.graph, &self.tape);
         self.datasets.append(&mut spectrum);
+        // over the spectrum, so the curve stays visible
+        if let Some(cutoff) = cutoff {
+            self.datasets
+                .extend(cutoff_overlay(cutoff as f64, CUTOFF_TOP * self.graph.scale));
+        }
         Chart::new(self.datasets.iter().map(|x| x.into()).collect())
             .x_axis(self.spectroscope.axis(&self.graph, Dimension::X))
             .y_axis(self.spectroscope.axis(&self.graph, Dimension::Y))

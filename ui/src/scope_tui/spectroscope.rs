@@ -3,7 +3,9 @@
 //! MIT license - see LICENSE-scope-tui in this folder.
 //!
 //! Changes: crossterm key handling (`handle`) and the `From<&SourceOptions>` constructor
-//! (needs scope-tui's CLI config) removed, unused `mode_str` / `header` removed.
+//! (needs scope-tui's CLI config) removed, unused `mode_str` / `header` removed. Only bins
+//! 1..=N/2 are drawn: bin 0 (0 Hz) lands at ln(0) = -inf on the log axis and drew a
+//! vertical line at the left edge, bins above N/2 only mirror the ones below Nyquist.
 
 use std::collections::VecDeque;
 
@@ -135,6 +137,9 @@ impl DisplayMode for Spectroscope {
 				tmp
 					.iter()
 					.enumerate()
+					// skip 0 Hz (ln(0) = -inf) and the mirrored half above Nyquist
+					.take(tmp.len() / 2 + 1)
+					.skip(1)
 					.map(|(i, x)| {
 						if self.phase_diff {
 							phases.push(phase(*x));
@@ -165,7 +170,7 @@ impl DisplayMode for Spectroscope {
 			for i in 0..all_phases.first().map(|x| x.len()).unwrap_or_default() {
 				for p in all_phases.chunks(2) {
 					phase_diff.push((
-						(i as f64 * resolution).ln(),
+						((i + 1) as f64 * resolution).ln(), // phases start at bin 1
 						(p[0].get(i).cloned().unwrap_or_default() - p[1].get(i).cloned().unwrap_or_default()).abs()
 					));
 				}

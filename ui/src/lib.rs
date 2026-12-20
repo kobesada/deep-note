@@ -1,5 +1,8 @@
 pub mod audio_buffer;
+mod cutoff_overlay;
+pub mod envelope_view;
 pub mod oscilloscope_view;
+pub mod pitch_view;
 pub mod spectroscope_view;
 pub mod telemetry_buffer;
 
@@ -13,6 +16,8 @@ use ratatui::widgets::Block;
 use shared::Sample;
 use shared::telemetry::Telemetry;
 
+use crate::envelope_view::EnvelopeView;
+use crate::pitch_view::PitchView;
 use crate::spectroscope_view::SpectroscopeView;
 use oscilloscope_view::{OscilloscopeView, WINDOW};
 
@@ -26,6 +31,8 @@ pub struct Ui {
     telemetry_consumer: telemetry_buffer::Consumer,
     telemetry: VecDeque<Telemetry>,
 
+    pitch: PitchView,
+    envelope: EnvelopeView,
     oscilloscope: OscilloscopeView,
     spectroscope: SpectroscopeView,
 }
@@ -41,6 +48,8 @@ impl Ui {
             audio: VecDeque::new(),
             telemetry_consumer,
             telemetry: VecDeque::with_capacity(TELEMETRY_HISTORY),
+            pitch: PitchView::new(),
+            envelope: EnvelopeView::new(),
             oscilloscope: OscilloscopeView::new(),
             spectroscope: SpectroscopeView::new(sample_rate),
         }
@@ -49,23 +58,28 @@ impl Ui {
     pub fn draw(&mut self, frame: &mut Frame) {
         self.pull_data();
 
-        let [top, bottom] =
-            Layout::vertical([Constraint::Fill(1), Constraint::Length(15)]).areas(frame.area());
+        let [top, spectroscope_card] =
+            Layout::vertical([Constraint::Fill(1), Constraint::Length(20)]).areas(frame.area());
 
-
-        //top
-        let [_top_left, top_right] =
+        let [pitch_card, right] =
             Layout::horizontal([Constraint::Ratio(2, 3), Constraint::Ratio(1, 3)]).areas(top);
 
-        let [_, _] =
-            Layout::vertical([Constraint::Ratio(2, 3), Constraint::Ratio(1, 3)])
-                .areas(top_right);
+        let [oscilloscope_card, envelope_card] =
+            Layout::vertical([Constraint::Fill(1), Constraint::Length(15)]).areas(right);
 
-
-        //bottom
-        let [oscilloscope_card, spectroscope_card] =
-            Layout::horizontal([Constraint::Ratio(1, 3), Constraint::Ratio(2, 3)]).areas(bottom);
-
+        let latest = self.telemetry.back();
+        frame.render_widget(
+            self.envelope
+                .draw(latest)
+                .block(Block::bordered().title(EnvelopeView::title(latest))),
+            envelope_card,
+        );
+        frame.render_widget(
+            self.pitch
+                .draw(&self.telemetry, TELEMETRY_HISTORY as f64 / telemetry_buffer::RATE as f64)
+                .block(Block::bordered().title(" Oscillator pitch ")),
+            pitch_card,
+        );
         frame.render_widget(
             self.oscilloscope
                 .draw(&self.audio)
@@ -74,8 +88,8 @@ impl Ui {
         );
         frame.render_widget(
             self.spectroscope
-                .draw(&self.audio)
-                .block(Block::bordered().title(" Spectrum ")),
+                .draw(&self.audio, latest.map(|t| t.cutoff))
+                .block(Block::bordered().title(cutoff_overlay::title(latest.map(|t| t.cutoff)))),
             spectroscope_card,
         );
     }
