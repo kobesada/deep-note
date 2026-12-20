@@ -19,6 +19,10 @@ component=$(find target/au-build -name 'Deep Note.component' -type d -maxdepth 3
 # CMake overwrites Info.plist on every configure; restore clap-wrapper's plist with the
 # AudioComponents entry (without it macOS does not see the AU) and re-sign ad hoc.
 cp target/au-build/Synth_auv2-build-helper-output/auv2_Info.plist "$component/Contents/Info.plist"
+# CMake copies the CLAP into the AU only when it sees the bundle change, so a rebuilt
+# CLAP binary is not always picked up. Always embed the fresh one.
+rm -rf "$component/Contents/PlugIns/Deep Note.clap"
+cp -R "target/bundled/Deep Note.clap" "$component/Contents/PlugIns/"
 codesign --sign - --force --deep "$component"
 rm -rf "target/bundled/Deep Note.component"
 cp -R "$component" target/bundled/
