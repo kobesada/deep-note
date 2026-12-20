@@ -132,7 +132,13 @@ impl Synth {
                 .iter_mut()
                 .filter(|voice| voice.note == note && voice.is_active())
                 .for_each(|voice| voice.note_off()),
-            MidiMessage::ControlChange { cc: 1, value } => self.wheel.set(value),
+            MidiMessage::ControlChange { cc: 1, value } => {
+                if self.voices.iter().any(Voice::is_active) {
+                    self.wheel.set(value);
+                } else {
+                    self.wheel.jump(value);
+                }
+            }
             MidiMessage::ControlChange { .. } => {}
             MidiMessage::PitchBend(_) => {}
         }

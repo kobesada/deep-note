@@ -36,6 +36,12 @@ impl SmoothWheel {
         self.target = value;
     }
 
+    /// Jumps to `value` without smoothing.
+    pub fn jump(&mut self, value: f32) {
+        self.target = value;
+        self.current = value;
+    }
+
     /// Current smoothed value, without advancing.
     pub fn get_telemetry(&self) -> f32 {
         self.current
