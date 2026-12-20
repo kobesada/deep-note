@@ -27,7 +27,7 @@ flowchart TB
 
     subgraph FX["✨ Master chain"]
         direction TB
-        LPF["Lowpass filter · one-pole per channel<br/>opens 300 Hz → 18 kHz as t grows"]
+        LPF["Lowpass filter · 2 one-pole stages per channel, 12 dB/oct<br/>opens 300 Hz → 18 kHz as t grows"]
         CLIP["Output gain + tanh soft clip<br/>keeps peaks below ±1"]
         LPF --> CLIP
     end
@@ -80,7 +80,7 @@ cargo xtask bundle synth_plugin --release
 | crate    | what it is | author |
 |----------|------------|--------|
 | `shared` | types used by more crates: stereo `Sample`, MIDI decoding (`MidiMessage`, `pitch_to_hz`), ADSR settings, `Telemetry` snapshot for the UI, voice / oscillator counts | Adam Kobes + Claude |
-| `dsp`    | sound generation, no I/O and no UI: `Synth` with voice allocation, saw oscillators gliding between cluster and chord, ADSR envelope, smoothed mod wheel, lowpass, output soft clip | Adam Kobes |
+| `dsp`    | sound generation, no I/O and no UI: `Synth` with voice allocation, saw oscillators gliding between cluster and chord, ADSR envelope, smoothed and inverted mod wheel, 12 dB/oct lowpass, output soft clip | Adam Kobes |
 | `ui`     | ratatui UI shared by the app and the plugin: oscillator pitch over time, ADSR envelope, oscilloscope, spectrum with the lowpass curve; lock-free audio and telemetry queues from the audio thread (scope views vendored from [scope-tui](https://github.com/alemidev/scope-tui), MIT) | Claude + Adam Kobes |
 | `app`    | standalone terminal app: audio out via cpal, MIDI in from every port via midir; `examples/midi_test.rs` plays the Deep Note gesture over a virtual MIDI port | Claude |
 | `plugin` | VST3 / CLAP plugin (nice-plug), draws the same ui in the plugin window via egui_ratatui | Claude |

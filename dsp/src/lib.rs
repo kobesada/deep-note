@@ -22,12 +22,14 @@ const CUTOFF_MAX: f32 = 18_000.0;
 /// Headroom to prevent peaks over 1.0
 const OUTPUT_GAIN: f32 = 0.7;
 
+const LOW_PASS_COUNT: usize = 2;
+
 pub struct Synth {
     voices: [Voice; VOICES],
     adsr: Adsr,
 
-    lowpass_left: LowPass,
-    lowpass_right: LowPass,
+    lowpass_left: [LowPass; LOW_PASS_COUNT],
+    lowpass_right: [LowPass; LOW_PASS_COUNT],
 
     wheel: SmoothWheel,
     random: fastrand::Rng,
@@ -54,8 +56,8 @@ impl Default for Synth {
             voices: [Voice::new(adsr, sample_rate); VOICES],
             wheel,
             adsr,
-            lowpass_left: LowPass::default(),
-            lowpass_right: LowPass::default(),
+            lowpass_left: Default::default(),
+            lowpass_right: Default::default(),
             random: fastrand::Rng::with_seed(0x1234_5678),
             normalization: 1.0 / (VOICES as f32).sqrt(),
             note_counter: 0,
@@ -102,8 +104,14 @@ impl Synth {
             right[i] = right_sample * self.normalization;
 
             let cutoff = cutoff(wheel);
-            left[i] = self.lowpass_left.process(left[i], cutoff, self.sample_rate);
-            right[i] = self.lowpass_right.process(right[i], cutoff, self.sample_rate);
+
+            self.lowpass_left.iter_mut().for_each(|lowpass| {
+                left[i] = lowpass.process(left[i], cutoff, self.sample_rate);
+            });
+
+            self.lowpass_right.iter_mut().for_each(|lowpass| {
+                right[i] = lowpass.process(right[i], cutoff, self.sample_rate);
+            });
 
             left[i] = (left[i] * OUTPUT_GAIN).tanh();
             right[i] = (right[i] * OUTPUT_GAIN).tanh();

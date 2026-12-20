@@ -1,6 +1,7 @@
 // Written by Claude (Anthropic AI assistant, model Claude Opus 5.5).
-//! Lowpass filter drawn over the spectrum: the frequency response of the one-pole
-//! lowpass in `dsp` and a vertical line at the cutoff.
+
+//! Lowpass filter drawn over the spectrum: the frequency response of the lowpass
+//! cascade in `dsp` and a vertical line at the cutoff.
 //!
 //! Uses the spectroscope's coordinates: x = ln(Hz), y = ln(magnitude). Because the
 //! spectrum's y is a natural log too, the curve drops exactly as much as the filter
@@ -52,8 +53,12 @@ pub(crate) fn title(cutoff: Option<f32>) -> Line<'static> {
     title
 }
 
-/// Magnitude response of a one-pole lowpass: 1 in the pass band, 0.707 (-3 dB) at the
-/// cutoff, then halving per octave (-6 dB/octave).
+/// One-pole stages in the lowpass cascade. Must match `LOW_PASS_COUNT` in `dsp`.
+const STAGES: i32 = 2;
+
+/// Magnitude response of the lowpass: `STAGES` identical one-pole stages with the same
+/// cutoff. 1 in the pass band, 0.707^`STAGES` at the cutoff (-6 dB for 2 stages), then
+/// -6 dB x `STAGES` per octave.
 fn gain(hz: f64, cutoff: f64) -> f64 {
-    1.0 / (1.0 + (hz / cutoff).powi(2)).sqrt()
+    (1.0 / (1.0 + (hz / cutoff).powi(2)).sqrt()).powi(STAGES)
 }
