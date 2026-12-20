@@ -1,6 +1,109 @@
-# Synth
+# Deep Note
 
-MIDI synthesizer in Rust for the SYN course, inspired by the THX Deep Note. It runs in the terminal and as a VST3 / CLAP / AU. The keys set the target chord. With the mod wheel at the top the notes wander in a cluster; turning the wheel down lets them converge into the chord, the highest ones last.
+A MIDI synthesizer plugin inspired by the THX Deep Note: the famous sound that starts as a cloud of wandering tones and slowly converges into one huge chord.
+
+Hold a chord on your MIDI keyboard and use the **mod wheel**:
+
+- **wheel at the top**: the notes wander in a dense, buzzing cluster
+- **move the wheel down**: the notes glide into the chord you are holding, the highest ones last, and the sound opens up
+
+It works as a plugin in your music software (AU, VST3 and CLAP) and as a standalone terminal app. Both show live visuals: the pitch of every oscillator, the envelope, an oscilloscope and a spectrum.
+
+Made in Rust as a semester project for the SYN (Synthesizers) course.
+
+## Install
+
+Download the zip from **Releases** and unzip it. Use the format your music software supports:
+
+| file | format |
+|------|--------|
+| `Deep Note.component` | Audio Unit (macOS: Logic Pro, GarageBand) |
+| `Deep Note.vst3` | VST3 (Ableton Live, Cubase, FL Studio, Reaper…) |
+| `Deep Note.clap` | CLAP (Bitwig, Reaper…) |
+
+Copy the files into the plugin folders:
+
+| | AU | VST3 | CLAP |
+|-|----|------|------|
+| macOS | `~/Library/Audio/Plug-Ins/Components` | `~/Library/Audio/Plug-Ins/VST3` | `~/Library/Audio/Plug-Ins/CLAP` |
+| Windows | | `C:\Program Files\Common Files\VST3` | `C:\Program Files\Common Files\CLAP` |
+| Linux | | `~/.vst3` | `~/.clap` |
+
+On macOS the plugin is not notarized by Apple, so remove the download quarantine:
+
+```bash
+xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/*/"Deep Note".*
+```
+
+Restart your music software and add **Deep Note** (by Kobes) to an instrument track. The macOS build runs on both Intel and Apple Silicon Macs.
+
+## How to play it
+
+1. Push the mod wheel all the way **up**.
+2. Hold one to five keys: you hear a wandering cluster.
+3. Slowly move the wheel **down**: the tones glide into your chord.
+
+Every key plays 15 sawtooth oscillators over five octaves. Up to five keys sound at once; a sixth replaces the oldest.
+
+## Build from source
+
+### macOS
+
+Install [Homebrew](https://brew.sh) if you do not have it:
+
+```bash
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+```
+
+Install the Xcode command line tools, Rust (via `rustup`) and CMake:
+
+```bash
+xcode-select --install
+```
+
+```bash
+brew install rustup cmake
+```
+
+`rustup` from Homebrew is not on the PATH by default. Add it, reopen the terminal and install both Mac targets:
+
+```bash
+echo 'export PATH="$(brew --prefix rustup)/bin:$PATH"' >> ~/.zshrc
+```
+
+```bash
+rustup default stable && rustup target add x86_64-apple-darwin aarch64-apple-darwin
+```
+
+Then build in the project folder. The universal (Intel + Apple Silicon) bundles end up in `target/bundled/`:
+
+```bash
+./build.sh
+```
+
+### Windows and Linux
+
+With Rust from [rustup.rs](https://rustup.rs), build the VST3 and CLAP plugins into `target/bundled/` (Linux needs the ALSA and X11 dev packages; only macOS is tested):
+
+```bash
+cargo xtask bundle synth_plugin --release
+```
+
+## Standalone terminal app
+
+Plug in a MIDI keyboard and run:
+
+```bash
+cargo run --release
+```
+
+Without a keyboard, start the test script first; it plays the Deep Note gesture over a virtual MIDI port (macOS and Linux), and then start the app in a second terminal:
+
+```bash
+cargo run --release --example midi_test
+```
+
+## How it works
 
 ```mermaid
 flowchart TB
@@ -55,27 +158,9 @@ flowchart TB
     linkStyle 12,13 stroke:#ffb347,stroke-width:2px
 ```
 
-## Usage
+## Project structure
 
-Standalone app (plug in the MIDI keyboard first).
-
-```bash
-cargo run --release
-```
-
-To build the plugins into `target/bundled/`, run the script below. It needs CMake and the Xcode command line tools.
-
-```bash
-./build.sh
-```
-
-To build only VST3 and CLAP (no CMake needed, works on any OS):
-
-```bash
-cargo xtask bundle synth_plugin --release
-```
-
-## Crates
+The project is a Rust workspace with several crates (packages):
 
 | crate    | what it is | author |
 |----------|------------|--------|
@@ -86,3 +171,12 @@ cargo xtask bundle synth_plugin --release
 | `plugin` | VST3 / CLAP plugin (nice-plug), draws the same ui in the plugin window via egui_ratatui | Claude |
 | `xtask`  | plugin bundling (`cargo xtask bundle`) | Claude |
 | `au/`    | AU wrapper around the CLAP build (clap-wrapper, CMake), built by `build.sh` | Claude |
+
+## Credits
+
+- The oscilloscope and spectrum views are adapted from [scope-tui](https://github.com/alemidev/scope-tui) by alemi.dev, MIT license (see `ui/src/scope_tui/LICENSE-scope-tui`).
+- Inspired by the THX Deep Note by Dr. James A. Moorer.
+
+## License
+
+[MIT](LICENSE)

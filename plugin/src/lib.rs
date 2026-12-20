@@ -72,7 +72,7 @@ struct EditorState {
 }
 
 impl Plugin for SynthPlugin {
-    const NAME: &'static str = "Synth";
+    const NAME: &'static str = "Deep Note";
     const VENDOR: &'static str = "Kobes";
     const URL: &'static str = "";
     const EMAIL: &'static str = "";

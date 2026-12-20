@@ -9,6 +9,7 @@ default-members = ["shared", "dsp", "ui", "app", "plugin"]
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
+license = "MIT"
 
 [workspace.dependencies]
 shared = { path = "shared" }

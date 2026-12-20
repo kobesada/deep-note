@@ -7,8 +7,7 @@ project(synth_au VERSION 0.1.0 LANGUAGES C CXX OBJC OBJCXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-set(SYNTH_CLAP "${CMAKE_CURRENT_SOURCE_DIR}/../target/bundled/Synth.clap"
-    CACHE PATH "CLAP bundle to wrap")
+set(SYNTH_CLAP "${CMAKE_CURRENT_SOURCE_DIR}/../target/bundled/Deep Note.clap")
 if(NOT EXISTS "${SYNTH_CLAP}")
     message(FATAL_ERROR "Missing ${SYNTH_CLAP} - run `cargo xtask bundle synth_plugin --release` first")
 endif()
@@ -25,7 +24,7 @@ FetchContent_MakeAvailable(clap-wrapper)
 add_library(Synth_auv2 MODULE)
 target_add_auv2_wrapper(
     TARGET Synth_auv2
-    OUTPUT_NAME "Synth"
+    OUTPUT_NAME "Deep Note"
     BUNDLE_IDENTIFIER "cz.kobes.synth.auv2"
     BUNDLE_VERSION "${PROJECT_VERSION}"
     MANUFACTURER_NAME "Kobes"
@@ -35,11 +34,6 @@ target_add_auv2_wrapper(
     MACOS_EMBEDDED_CLAP_LOCATION "${SYNTH_CLAP}"
 )
 
-# clap-wrapper copies its generated Info.plist (with the AudioComponents entry) in a
-# PRE_BUILD step, which the Makefile generator then overwrites with CMake's default
-# bundle plist. Copy it again after the build and re-sign the bundle ad hoc.
-add_custom_command(TARGET Synth_auv2 POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy
-        "${CMAKE_CURRENT_BINARY_DIR}/Synth_auv2-build-helper-output/auv2_Info.plist"
-        "$<TARGET_BUNDLE_CONTENT_DIR:Synth_auv2>/Info.plist"
-    COMMAND codesign --sign - --force --deep "$<TARGET_BUNDLE_DIR:Synth_auv2>")
+# Note: CMake rewrites the bundle's Info.plist with its default on every configure,
+# dropping clap-wrapper's AudioComponents entry. build.sh copies clap-wrapper's
+# generated plist back and re-signs the bundle after each build.
