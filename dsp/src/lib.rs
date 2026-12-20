@@ -21,6 +21,9 @@ use voice::Voice;
 const CUTOFF_MIN: f32 = 300.0;
 const CUTOFF_MAX: f32 = 18_000.0;
 
+/// Headroom to prevent peaks over 1.0
+const OUTPUT_GAIN: f32 = 0.7;
+
 pub struct Synth {
     voices: [Voice; VOICES],
     adsr: Adsr,
@@ -103,6 +106,9 @@ impl Synth {
             let cutoff = cutoff(wheel);
             left[i] = self.lowpass_left.process(left[i], cutoff, self.sample_rate);
             right[i] = self.lowpass_right.process(right[i], cutoff, self.sample_rate);
+
+            left[i] = (left[i] * OUTPUT_GAIN).tanh();
+            right[i] = (right[i] * OUTPUT_GAIN).tanh();
         }
     }
 
