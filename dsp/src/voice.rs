@@ -1,17 +1,16 @@
-use crate::adsr::{Adsr, Envelope};
-use crate::oscillator::Oscillator;
+use shared::adsr::Adsr;
+use shared::telemetry::VoiceTelemetry;
+use shared::{OCTAVES, OSCILLATORS, SUB_OSCILLATORS};
 
-/// Octaves around the played note: -2, -1, 0, +1, +2.
-pub const OCTAVES: usize = 5;
-/// Oscillators per octave.
-pub const SUB_OSCILLATORS: usize = 3;
+use crate::adsr::Envelope;
+use crate::oscillator::Oscillator;
 
 #[derive(Clone, Copy)]
 pub struct Voice {
     pub note: u8,
     pub age: u64,
-    pub envelope: Envelope,
-    pub oscillators: [Oscillator; SUB_OSCILLATORS * OCTAVES],
+    envelope: Envelope,
+    oscillators: [Oscillator; OSCILLATORS],
     normalization: f32,
 }
 
@@ -55,6 +54,14 @@ impl Voice {
     /// Is the voice still sounding (also during release)?
     pub fn is_active(&self) -> bool {
         !self.envelope.is_idle()
+    }
+
+    pub fn get_telemetry(&self, wheel: f32) -> VoiceTelemetry {
+        VoiceTelemetry {
+            note: self.note,
+            envelope: self.envelope.get_telemetry(),
+            pitches: std::array::from_fn(|i| self.oscillators[i].get_telemetry(wheel)),
+        }
     }
 
     /// Renders one stereo sample for the wheel position `t`.

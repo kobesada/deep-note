@@ -36,6 +36,11 @@ impl SmoothWheel {
         self.target = value;
     }
 
+    /// Current smoothed value, without advancing.
+    pub fn get_telemetry(&self) -> f32 {
+        self.current
+    }
+
     /// Moves one sample closer to the target and returns the smoothed value.
     pub fn next_value(&mut self) -> f32 {
         let distance = self.target - self.current;

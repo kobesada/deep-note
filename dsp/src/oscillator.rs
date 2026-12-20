@@ -33,7 +33,6 @@ pub struct Oscillator {
 }
 
 impl Oscillator {
-
     pub fn start(&mut self, target_pitch: f32, random: &mut fastrand::Rng) {
         let cluster_hz = CLUSTER_MIN_HZ + random.f32() * (CLUSTER_MAX_HZ - CLUSTER_MIN_HZ);
         let delay = ((target_pitch - MIN_PITCH) / (MAX_PITCH - MIN_PITCH)).clamp(0.0, 1.0);
@@ -48,11 +47,9 @@ impl Oscillator {
         self.right_gain = angle.sin();
     }
 
-    /// Current pitch in semitones for the wheel position `wheel`.
-    pub fn pitch(&self, wheel: f32) -> f32 {
-        let progress = ((wheel - self.delay_start) / WINDOW_LENGTH).clamp(0.0, 1.0);
-        let eased = progress * progress * (3.0 - 2.0 * progress); // smoothstep
-        self.cluster_pitch + eased * (self.target_pitch - self.cluster_pitch)
+    /// Pitch in semitones for the UI.
+    pub fn get_telemetry(&self, wheel: f32) -> f32 {
+        self.pitch(wheel)
     }
 
     /// Returns the sample and advances the phase by one sample.
@@ -71,6 +68,13 @@ impl Oscillator {
     pub fn next_sample_stereo(&mut self, wheel: f32, sample_rate: f32) -> (f32, f32) {
         let sample = self.next_sample(wheel, sample_rate);
         (sample * self.left_gain, sample * self.right_gain)
+    }
+
+    /// Current pitch in semitones for the wheel position `wheel`.
+    fn pitch(&self, wheel: f32) -> f32 {
+        let progress = ((wheel - self.delay_start) / WINDOW_LENGTH).clamp(0.0, 1.0);
+        let eased = progress * progress * (3.0 - 2.0 * progress); // smoothstep
+        self.cluster_pitch + eased * (self.target_pitch - self.cluster_pitch)
     }
 }
 

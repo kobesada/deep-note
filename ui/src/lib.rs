@@ -1,6 +1,7 @@
 pub mod audio_buffer;
 pub mod oscilloscope_view;
 pub mod spectroscope_view;
+pub mod telemetry_buffer;
 
 mod scope_tui;
 
@@ -10,23 +11,36 @@ use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout};
 use ratatui::widgets::Block;
 use shared::Sample;
+use shared::telemetry::Telemetry;
 
 use crate::spectroscope_view::SpectroscopeView;
 use oscilloscope_view::{OscilloscopeView, WINDOW};
 
+/// Telemetry snapshots kept for the time plots: 10 s.
+const TELEMETRY_HISTORY: usize = 10 * telemetry_buffer::RATE as usize;
+
 pub struct Ui {
     audio_consumer: audio_buffer::Consumer,
     audio: VecDeque<Sample>,
+
+    telemetry_consumer: telemetry_buffer::Consumer,
+    telemetry: VecDeque<Telemetry>,
 
     oscilloscope: OscilloscopeView,
     spectroscope: SpectroscopeView,
 }
 
 impl Ui {
-    pub fn new(audio_consumer: audio_buffer::Consumer, sample_rate: u32) -> Self {
+    pub fn new(
+        audio_consumer: audio_buffer::Consumer,
+        telemetry_consumer: telemetry_buffer::Consumer,
+        sample_rate: u32,
+    ) -> Self {
         Self {
             audio_consumer,
             audio: VecDeque::new(),
+            telemetry_consumer,
+            telemetry: VecDeque::with_capacity(TELEMETRY_HISTORY),
             oscilloscope: OscilloscopeView::new(),
             spectroscope: SpectroscopeView::new(sample_rate),
         }
@@ -68,6 +82,7 @@ impl Ui {
 
     fn pull_data(&mut self) {
         self.pull_audio();
+        self.pull_telemetry();
     }
 
     fn pull_audio(&mut self) {
@@ -76,5 +91,14 @@ impl Ui {
         }
         let extra = self.audio.len().saturating_sub(2 * WINDOW);
         self.audio.drain(..extra); // we keep only the latest N samples
+    }
+
+    fn pull_telemetry(&mut self) {
+        while let Ok(snapshot) = self.telemetry_consumer.0.pop() {
+            if self.telemetry.len() == TELEMETRY_HISTORY {
+                self.telemetry.pop_front();
+            }
+            self.telemetry.push_back(snapshot);
+        }
     }
 }

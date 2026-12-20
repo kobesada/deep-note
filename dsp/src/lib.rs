@@ -8,29 +8,28 @@ mod reverb;
 mod smooth_wheel;
 mod voice;
 
+use shared::VOICES;
+use shared::adsr::Adsr;
 use shared::midi::{MidiEvent, MidiMessage};
+use shared::telemetry::Telemetry;
 
-use adsr::Adsr;
 use lowpass::LowPass;
 use reverb::Reverb;
 use smooth_wheel::SmoothWheel;
 use voice::Voice;
 
-/// Keys that can sound at the same time.
-const VOICES: usize = 5;
-
 const CUTOFF_MIN: f32 = 300.0;
 const CUTOFF_MAX: f32 = 18_000.0;
 
 pub struct Synth {
-    pub voices: [Voice; VOICES],
-    pub adsr: Adsr,
+    voices: [Voice; VOICES],
+    adsr: Adsr,
 
     lowpass_left: LowPass,
     lowpass_right: LowPass,
     reverb: Reverb,
 
-    pub wheel: SmoothWheel,
+    wheel: SmoothWheel,
     random: fastrand::Rng,
 
     normalization: f32,
@@ -101,9 +100,20 @@ impl Synth {
             left[i] = left_sample * self.normalization;
             right[i] = right_sample * self.normalization;
 
-            let cutoff = CUTOFF_MIN * (CUTOFF_MAX / CUTOFF_MIN).powf(wheel);
+            let cutoff = cutoff(wheel);
             left[i] = self.lowpass_left.process(left[i], cutoff, self.sample_rate);
             right[i] = self.lowpass_right.process(right[i], cutoff, self.sample_rate);
+        }
+    }
+
+    /// Snapshot of the current state for the UI.
+    pub fn get_telemetry(&self) -> Telemetry {
+        let wheel = self.wheel.get_telemetry();
+        Telemetry {
+            voices: std::array::from_fn(|i| self.voices[i].get_telemetry(wheel)),
+            adsr: self.adsr,
+            wheel,
+            cutoff: cutoff(wheel),
         }
     }
 
@@ -127,4 +137,9 @@ impl Synth {
             MidiMessage::PitchBend(_) => {}
         }
     }
+}
+
+/// Lowpass cutoff in Hz: exponential, so equal wheel travel opens the filter by equal intervals.
+fn cutoff(wheel: f32) -> f32 {
+    CUTOFF_MIN * (CUTOFF_MAX / CUTOFF_MIN).powf(wheel)
 }

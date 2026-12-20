@@ -30,6 +30,9 @@ pub struct SynthPlugin {
     scope_tx: ui::audio_buffer::Producer,
     /// Moved into `ui` when the editor opens for the first time.
     scope_rx: Option<ui::audio_buffer::Consumer>,
+    telemetry_tx: ui::telemetry_buffer::Producer,
+    /// Moved into `ui` together with `scope_rx`.
+    telemetry_rx: Option<ui::telemetry_buffer::Consumer>,
     /// Created lazily by `editor` and kept alive when the window closes, so reopening
     /// the editor reuses it. Locked only by the GUI thread.
     ui: Arc<Mutex<Option<ui::Ui>>>,
@@ -45,6 +48,7 @@ pub struct SynthParams {
 impl Default for SynthPlugin {
     fn default() -> Self {
         let (scope_tx, scope_rx) = ui::audio_buffer::new_buffer(16_384);
+        let (telemetry_tx, telemetry_rx) = ui::telemetry_buffer::new_buffer(256);
         Self {
             params: Arc::new(SynthParams {
                 editor_state: EguiState::from_size(WINDOW_SIZE.0, WINDOW_SIZE.1),
@@ -54,6 +58,8 @@ impl Default for SynthPlugin {
             sample_rate: 48_000,
             scope_tx,
             scope_rx: Some(scope_rx),
+            telemetry_tx,
+            telemetry_rx: Some(telemetry_rx),
             ui: Arc::new(Mutex::new(None)),
         }
     }
@@ -106,7 +112,11 @@ impl Plugin for SynthPlugin {
         if let Ok(mut ui) = self.ui.lock()
             && ui.is_none()
         {
-            *ui = Some(ui::Ui::new(self.scope_rx.take()?, self.sample_rate));
+            *ui = Some(ui::Ui::new(
+                self.scope_rx.take()?,
+                self.telemetry_rx.take()?,
+                self.sample_rate,
+            ));
         }
         let soft = SoftBackend::<EmbeddedGraphics>::new(
             (WINDOW_SIZE.0 / 8) as u16,
@@ -168,6 +178,11 @@ impl Plugin for SynthPlugin {
         };
         self.synth.process(&self.midi_events, left, right);
         self.scope_tx.push(left, right);
+        let synth = &self.synth;
+        self.telemetry_tx
+            .push(left.len(), self.sample_rate as f32, || {
+                synth.get_telemetry()
+            });
         ProcessStatus::Normal
     }
 }

@@ -1,23 +1,5 @@
-#[derive(Clone, Copy)]
-pub struct Adsr {
-    /// Seconds.
-    pub attack: f32,
-    /// Seconds.
-    pub decay: f32,
-    /// Level 0.0..1.0.
-    pub sustain: f32,
-    /// Seconds.
-    pub release: f32,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Stage {
-    Idle,
-    Attack,
-    Decay,
-    Sustain,
-    Release,
-}
+use shared::adsr::{Adsr, Stage};
+use shared::telemetry::EnvelopeTelemetry;
 
 #[derive(Clone, Copy)]
 pub struct Envelope {
@@ -66,6 +48,13 @@ impl Envelope {
 
     pub fn is_idle(&self) -> bool {
         self.stage == Stage::Idle
+    }
+
+    pub fn get_telemetry(&self) -> EnvelopeTelemetry {
+        EnvelopeTelemetry {
+            stage: self.stage,
+            level: self.level,
+        }
     }
 
     /// Advances by one sample and returns the level 0.0..1.0.
