@@ -11,6 +11,10 @@ It works as a plugin in your music software (AU, VST3 and CLAP) and as a standal
 
 Made in Rust as a semester project for the SYN (Synthesizers) course.
 
+![The plugin in Logic Pro playing D and A: the cluster converges into the chord](docs/deep-note.gif)
+
+🔊 **[Listen to the demo (deep-note.wav)](docs/deep-note.wav)**:
+
 ## Install
 
 Download the zip from **Releases** and unzip it. Use the format your music software supports:
