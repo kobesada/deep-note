@@ -46,10 +46,13 @@ impl Default for Synth {
             sustain: 0.8,
             release: 1.0,
         };
+        // the physical wheel rests at the bottom, which is t = 1 (chord), see `handle_midi`
+        let mut wheel = SmoothWheel::new(sample_rate);
+        wheel.jump(1.0);
         Self {
             sample_rate,
             voices: [Voice::new(adsr, sample_rate); VOICES],
-            wheel: SmoothWheel::new(sample_rate),
+            wheel,
             adsr,
             lowpass_left: LowPass::default(),
             lowpass_right: LowPass::default(),
@@ -134,10 +137,12 @@ impl Synth {
                 .filter(|voice| voice.note == note && voice.is_active())
                 .for_each(|voice| voice.note_off()),
             MidiMessage::ControlChange { cc: 1, value } => {
+                // inverted: wheel at the bottom = t 1 (chord), at the top = t 0 (cluster)
+                let t = 1.0 - value;
                 if self.voices.iter().any(Voice::is_active) {
-                    self.wheel.set(value);
+                    self.wheel.set(t);
                 } else {
-                    self.wheel.jump(value);
+                    self.wheel.jump(t);
                 }
             }
             MidiMessage::ControlChange { .. } => {}

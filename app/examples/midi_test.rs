@@ -1,8 +1,8 @@
 // Written by Claude (Anthropic AI assistant, model Claude Opus 5.5).
 //! MIDI test sender: plays the Deep Note-like gesture in a loop.
 //!
-//! 1. Mod wheel to 0, then holds D3 + A3 (the random cluster).
-//! 2. Slowly turns the mod wheel (CC1) from 0 to 127 (the cluster converges to the chord).
+//! 1. Mod wheel to the top (127), then holds D3 + A3 (the random cluster).
+//! 2. Slowly turns the mod wheel (CC1) down to 0 (the cluster converges to the chord).
 //! 3. Holds the chord, releases the notes and waits for the release tail.
 //!
 //! Creates a virtual MIDI output port called "Synth test" (CoreMIDI on macOS, ALSA on
@@ -27,7 +27,7 @@ const MOD_WHEEL: u8 = 1;
 
 /// How long the cluster sounds before the wheel starts moving.
 const CLUSTER_TIME: Duration = Duration::from_secs(3);
-/// How long the wheel takes from 0 to 127.
+/// How long the wheel takes from 127 down to 0.
 const SWEEP_TIME: Duration = Duration::from_secs(10);
 /// How long the final chord is held.
 const CHORD_TIME: Duration = Duration::from_secs(5);
@@ -42,7 +42,7 @@ fn main() -> anyhow::Result<()> {
     println!("Virtual MIDI port \"Synth test\" is up. Now start the app. Ctrl+C to stop.");
 
     loop {
-        port.send(&[CONTROL_CHANGE, MOD_WHEEL, 0])?;
+        port.send(&[CONTROL_CHANGE, MOD_WHEEL, 127])?;
         for note in NOTES {
             port.send(&[NOTE_ON, note, VELOCITY])?;
         }
@@ -51,7 +51,7 @@ fn main() -> anyhow::Result<()> {
 
         println!("sweep");
         let step = SWEEP_TIME / 127;
-        for value in 1..=127 {
+        for value in (0..127).rev() {
             port.send(&[CONTROL_CHANGE, MOD_WHEEL, value])?;
             sleep(step);
         }

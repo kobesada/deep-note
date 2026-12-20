@@ -1,13 +1,13 @@
 # Synth
 
-MIDI synthesizer in Rust for the SYN course, inspired by the THX Deep Note. It runs in the terminal and as a VST3 / CLAP / AU. The keys set the target chord. With the mod wheel at zero the notes wander in a cluster; turning the wheel up lets them converge into the chord, the highest ones last.
+MIDI synthesizer in Rust for the SYN course, inspired by the THX Deep Note. It runs in the terminal and as a VST3 / CLAP / AU. The keys set the target chord. With the mod wheel at the top the notes wander in a cluster; turning the wheel down lets them converge into the chord, the highest ones last.
 
 ```mermaid
 flowchart TB
     KEYS[/"🎹 Keys<br/>NoteOn / NoteOff · up to 5 notes"/]
-    WHEEL[/"🎛️ Mod wheel · CC 1"/]
+    WHEEL[/"🎛️ Mod wheel · CC 1<br/>top = cluster · bottom = chord"/]
 
-    WHEEL --> SMOOTH["Smoothing"]
+    WHEEL --> SMOOTH["Inverted · smoothing"]
     SMOOTH --> T(("t<br/>0 = cluster<br/>1 = chord"))
 
     KEYS --> ALLOC{{"Voice allocation<br/>1 voice per key"}}

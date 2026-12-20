@@ -39,6 +39,8 @@ pub struct EnvelopeView {
     dividers: Vec<[(f64, f64); 2]>,
     /// Current position of each voice, empty when the voice is silent.
     dots: [Vec<(f64, f64)>; VOICES],
+    /// Vertical line from the bottom up to each voice's dot, empty when silent.
+    playheads: [Vec<(f64, f64)>; VOICES],
 }
 
 impl EnvelopeView {
@@ -88,14 +90,24 @@ impl EnvelopeView {
                 .graph_type(GraphType::Line)
                 .style(Style::default().fg(Color::White)),
         );
-        // dots last, so they are drawn on top of the shape
-        datasets.extend(self.dots.iter().zip(VOICE_COLORS).map(|(dot, color)| {
-            Dataset::default()
-                .data(dot)
-                .marker(Marker::Dot)
-                .graph_type(GraphType::Scatter)
-                .style(Style::default().fg(color))
-        }));
+        // playheads and dots last, so they are drawn on top of the shape
+        for ((playhead, dot), color) in self.playheads.iter().zip(&self.dots).zip(VOICE_COLORS) {
+            datasets.push(
+                Dataset::default()
+                    .data(playhead)
+                    .marker(Marker::Braille)
+                    .graph_type(GraphType::Line)
+                    .style(Style::default().fg(color)),
+            );
+            // a whole cell, so the current level is easy to spot
+            datasets.push(
+                Dataset::default()
+                    .data(dot)
+                    .marker(Marker::Block)
+                    .graph_type(GraphType::Scatter)
+                    .style(Style::default().fg(color)),
+            );
+        }
 
         // no labels: the shape speaks for itself, and without labels ratatui draws no axis lines
         Chart::new(datasets)
@@ -107,8 +119,8 @@ impl EnvelopeView {
     fn update(&mut self, telemetry: Option<&Telemetry>) {
         self.shape.clear();
         self.dividers.clear();
-        for dot in &mut self.dots {
-            dot.clear();
+        for points in self.dots.iter_mut().chain(&mut self.playheads) {
+            points.clear();
         }
         let Some(telemetry) = telemetry else {
             return;
@@ -125,24 +137,36 @@ impl EnvelopeView {
         self.dividers
             .extend([DECAY, SUSTAIN, RELEASE].map(|x| [(x, 0.0), (x, 1.0)]));
 
-        for (dot, voice) in self.dots.iter_mut().zip(&telemetry.voices) {
+        for (index, ((dot, playhead), voice)) in self
+            .dots
+            .iter_mut()
+            .zip(&mut self.playheads)
+            .zip(&telemetry.voices)
+            .enumerate()
+        {
             let level = voice.envelope.level as f64;
-            if let Some(x) = position(voice.envelope.stage, level, &telemetry.adsr) {
+            if let Some(x) = position(voice.envelope.stage, level, &telemetry.adsr, index) {
                 dot.push((x, level));
+                playhead.extend([(x, 0.0), (x, level)]);
             }
         }
     }
 }
 
 /// Where on the shape a voice in `stage` at `level` is; `None` for a silent voice.
-fn position(stage: Stage, level: f64, adsr: &Adsr) -> Option<f64> {
+/// `voice` = index of the voice, spreads the held voices across the sustain part so they
+/// don't cover each other.
+fn position(stage: Stage, level: f64, adsr: &Adsr, voice: usize) -> Option<f64> {
     let sustain = adsr.sustain as f64;
     let progress = match stage {
         Stage::Idle => return None,
         Stage::Attack => return Some(ATTACK + level),
         Stage::Decay if sustain < 1.0 => (1.0 - level) / (1.0 - sustain),
         Stage::Decay => 1.0,
-        Stage::Sustain => return Some((SUSTAIN + RELEASE) / 2.0),
+        Stage::Sustain => {
+            let slot = (voice + 1) as f64 / (VOICES + 1) as f64;
+            return Some(SUSTAIN + slot * (RELEASE - SUSTAIN));
+        }
         // the release starts from the level at note off, which the shape draws as sustain;
         // a key released during the attack or decay starts higher, so clamp to the shape
         Stage::Release if sustain > 0.0 => 1.0 - level / sustain,
